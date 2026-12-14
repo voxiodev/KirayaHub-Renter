@@ -1,12 +1,4 @@
-/**
- * Builds an NPCI-compliant UPI payment deep link (`upi://pay?...`).
- *
- * Unlike `URLSearchParams`, this keeps `@` unencoded in `pa` (VPA) and uses
- * `%20` instead of `+` for spaces in `pn` and `tn`, because Indian UPI apps
- * (BHIM, Google Pay, PhonePe, Paytm) reject `%40` in `pa` and display literal
- * `+` characters in payee names/notes.
- */
-export function buildUpiUri(upiId, payeeName, amount, note) {
+function sanitizeUpiVpa(upiId) {
   let rawUpi = String(upiId ?? "").trim();
   if (!rawUpi) return "";
 
@@ -17,14 +9,45 @@ export function buildUpiUri(upiId, payeeName, amount, note) {
     } catch (_) {}
   }
 
-  const cleanUpi = rawUpi.replace(/[\s&#?]+/g, "");
-  if (!cleanUpi) return "";
+  return rawUpi.replace(/[\s&#?]+/g, "").toLowerCase();
+}
 
-  const cleanName =
+function sanitizePayeeName(payeeName) {
+  return (
     String(payeeName ?? "")
       .replace(/\s+/g, " ")
-      .trim() || "KirayaHub";
+      .trim() || "KirayaHub"
+  );
+}
 
+/**
+ * Builds a clean P2P-compatible UPI Intent deep link (`upi://pay?...`) for the
+ * "Open UPI App" button.
+ *
+ * Omits `am` and `tn` (as well as merchant-only `mc`/`tr`/`mode`) because NPCI
+ * and apps like BHIM, Google Pay, and PhonePe reject unsigned browser intent
+ * links with pre-filled amounts to personal VPAs (especially above ₹2,000).
+ * Keeping only `pa`, `pn`, and `cu=INR` opens the standard Send Money screen
+ * reliably so the renter can confirm and enter the rent amount without errors.
+ */
+export function buildUpiIntentUri(upiId, payeeName) {
+  const cleanUpi = sanitizeUpiVpa(upiId);
+  if (!cleanUpi) return "";
+  const cleanName = sanitizePayeeName(payeeName);
+  return `upi://pay?pa=${cleanUpi}&pn=${encodeURIComponent(cleanName)}&cu=INR`;
+}
+
+/**
+ * Builds an NPCI-compliant UPI payment URI (`upi://pay?...`) for QR codes.
+ *
+ * Unlike `URLSearchParams`, this keeps `@` unencoded in `pa` (VPA) and uses
+ * `%20` instead of `+` for spaces in `pn` and `tn`.
+ */
+export function buildUpiUri(upiId, payeeName, amount, note) {
+  const cleanUpi = sanitizeUpiVpa(upiId);
+  if (!cleanUpi) return "";
+
+  const cleanName = sanitizePayeeName(payeeName);
   const params = [
     `pa=${cleanUpi}`,
     `pn=${encodeURIComponent(cleanName)}`,

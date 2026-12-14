@@ -92,6 +92,7 @@ export function saveStoredBranding(b) {
 export const VALID_PORTAL_TABS = new Set([
   "dashboard",
   "payment",
+  "payment-history",
   "upload-photo",
   "receipt",
   "maintenance",
@@ -104,6 +105,9 @@ export const TAB_HASH_ALIASES = {
   dashboard: "dashboard",
   pay: "payment",
   payment: "payment",
+  history: "payment-history",
+  payments: "payment-history",
+  "payment-history": "payment-history",
   meters: "upload-photo",
   "upload-photo": "upload-photo",
   receipts: "receipt",
@@ -481,6 +485,41 @@ export function saveStoredWorkspaceCache() {
   } catch (_) {}
 }
 
+export function loadDownloadedReceipts(session = null) {
+  const uid = String(session?.uniqueId || "").trim();
+  if (!uid) return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DOWNLOADED_RECEIPTS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const scoped = parsed[uid] || parsed[uid.toLowerCase()];
+      return Array.isArray(scoped) ? scoped : [];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveDownloadedReceipts(list = [], session = null) {
+  const activeSession = session || state.session;
+  const uid = String(activeSession?.uniqueId || "").trim();
+  if (!uid) return;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.DOWNLOADED_RECEIPTS);
+    let map = {};
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        map = parsed;
+      }
+    }
+    map[uid] = Array.isArray(list) ? list : [];
+    localStorage.setItem(STORAGE_KEYS.DOWNLOADED_RECEIPTS, JSON.stringify(map));
+  } catch (_) {}
+}
+
 /* ======================================================================
  * CENTRAL APPLICATION STATE
  * ==================================================================== */
@@ -498,11 +537,26 @@ export const state = {
   session: initialSession,
   theme: loadTheme(),
   kickoutNotice: "",
+  loginUser: "",
   loginError: "",
   loginBusy: false,
   showPass: false,
   rememberMe: false,
   showForgotHelp: false,
+  forgotPass: {
+    open: false,
+    step: "email",
+    email: "",
+    emailLocked: false,
+    otp: "",
+    busy: false,
+    error: "",
+    success: "",
+    docId: "",
+    collection: "",
+    renterName: "",
+    remainingToday: 5,
+  },
   branding: loadStoredBranding(),
   activeTab: initialSession ? initialUiState.activeTab : "dashboard",
   mobileMenuOpen: false,
@@ -534,12 +588,35 @@ export const state = {
   lightbox: null,
   utrFeedback: { error: "", success: "", busy: false },
   maintFeedback: { error: "", success: "", busy: false, priority: "Normal" },
+  maintDraft: {
+    title: "",
+    categoryTags: ["Plumbing & Water"],
+    urgency: "Normal",
+    location: "Kitchen",
+    description: "",
+  },
+  maintFilters: {
+    status: "all",
+    urgency: "all",
+    category: "all",
+    search: "",
+    sortBy: "newest",
+  },
+  downloadedReceipts: loadDownloadedReceipts(initialSession),
+  paymentHistoryView: "transactions",
+  paymentHistoryFilters: {
+    status: "all",
+    kind: "all",
+    mode: "all",
+    search: "",
+  },
   passwordFeedback: { error: "", success: "", busy: false },
   profileAction: initialSession ? initialUiState.profileAction : "",
   profileFeedback: { error: "", success: "", busy: false },
   profileMenuOpen: false,
   profileModalOpen: false,
   qrOpen: initialSession ? initialUiState.qrOpen : false,
+  upiPayOpen: false,
 };
 
 let routerHandlers = {

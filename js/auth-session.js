@@ -27,6 +27,7 @@ import {
   resetPortalHistoryTracker,
 } from "./state-router.js";
 import { evaluateCrossTabStorageEvent } from "./session-persistence.js";
+import { isStaleSessionConflict } from "./login-helpers.js";
 
 /* ======================================================================
  * SESSION CLEANUP & RENDER CALLBACK REGISTRATION
@@ -145,12 +146,15 @@ export function evaluateUserDocSnapshot(params) {
   const localSid = normStr(localSession.sessionId);
   const remoteSid = normStr(data.sessionId || data.activeSessionId || "");
   if (localSid && remoteSid && remoteSid !== localSid) {
-    return {
-      valid: false,
-      status: "active",
-      code: "SESSION_REPLACED",
-      reason: SESSION_REVOCATION_MESSAGES.SESSION_REPLACED,
-    };
+    const remoteUpdatedMs = Number(data.sessionUpdatedAtMs || data.lastLoginAtMs || 0);
+    if (!isStaleSessionConflict(remoteUpdatedMs, localSession.loggedInAtMs)) {
+      return {
+        valid: false,
+        status: "active",
+        code: "SESSION_REPLACED",
+        reason: SESSION_REVOCATION_MESSAGES.SESSION_REPLACED,
+      };
+    }
   }
   return { valid: true, status: "active" };
 }
@@ -172,12 +176,15 @@ export function evaluateSessionDocSnapshot(params) {
   const localSid = normStr(localSession.sessionId);
   const remoteSid = normStr(data.sessionId || data.activeSessionId || "");
   if (localSid && remoteSid && remoteSid !== localSid) {
-    return {
-      valid: false,
-      status: "active",
-      code: "SESSION_REPLACED",
-      reason: SESSION_REVOCATION_MESSAGES.SESSION_REPLACED,
-    };
+    const remoteUpdatedMs = Number(data.updatedAtMs || data.loggedInAtMs || 0);
+    if (!isStaleSessionConflict(remoteUpdatedMs, localSession.loggedInAtMs)) {
+      return {
+        valid: false,
+        status: "active",
+        code: "SESSION_REPLACED",
+        reason: SESSION_REVOCATION_MESSAGES.SESSION_REPLACED,
+      };
+    }
   }
   return { valid: true, status: "active" };
 }
@@ -204,7 +211,7 @@ export async function persistSessionToFirestore(session) {
   ]);
   await Promise.race([
     claimPromise,
-    new Promise((resolve) => setTimeout(resolve, 2000)),
+    new Promise((resolve) => setTimeout(resolve, 4000)),
   ]);
 }
 
@@ -286,12 +293,50 @@ export function forceLogout(reason = "", options = {}) {
   state.lightbox = null;
   state.mobileMenuOpen = false;
   state.activeTab = "dashboard";
+  state.maintDraft = {
+    title: "",
+    categoryTags: ["Plumbing & Water"],
+    urgency: "Normal",
+    location: "Kitchen",
+    description: "",
+  };
+  state.maintFilters = {
+    status: "all",
+    urgency: "all",
+    category: "all",
+    search: "",
+    sortBy: "newest",
+  };
+  state.downloadedReceipts = [];
+  state.paymentHistoryView = "transactions";
+  state.paymentHistoryFilters = {
+    status: "all",
+    kind: "all",
+    mode: "all",
+    search: "",
+  };
   state.passwordFeedback = { error: "", success: "", busy: false };
   state.profileAction = "";
   state.profileFeedback = { error: "", success: "", busy: false };
   state.profileMenuOpen = false;
   state.profileModalOpen = false;
   state.qrOpen = false;
+  state.loginUser = "";
+  state.showForgotHelp = false;
+  state.forgotPass = {
+    open: false,
+    step: "email",
+    email: "",
+    emailLocked: false,
+    otp: "",
+    busy: false,
+    error: "",
+    success: "",
+    docId: "",
+    collection: "",
+    renterName: "",
+    remainingToday: 5,
+  };
   state.kickoutNotice = reason || "";
 
   resetPortalHistoryTracker();

@@ -1,0 +1,158 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildPaymentHistoryLedger,
+  computePaymentHistoryStats,
+  filterPaymentHistory,
+  recordDownloadedReceiptEntry,
+  removeDownloadedReceiptEntry,
+  buildPaymentHistoryCsv,
+  buildDownloadableReceiptHtml,
+} from "./payment-history-helpers.js";
+
+const sampleBills = [
+  {
+    id: "BILL-2026-12",
+    billingMonth: "December 2026",
+    issuedDate: "01-12-2026",
+    createdAtMs: 1796083200000,
+    baseRent: 12000,
+    electricity: { charge: 850, units: 100, ratePerUnit: 8.5, prevReading: 500, currentReading: 600 },
+    water: { charge: 300, units: 1, ratePerUnit: 300 },
+    pngGas: { charge: 450, units: 10, ratePerUnit: 45 },
+    grandTotalBilled: 13600,
+    totalAmountPaid: 5000,
+    closingBalance: 8600,
+    paymentMode: "UPI",
+    status: "Partial",
+    renterName: "Aarav Sharma",
+    uniqueId: "RNT-1006",
+    propertyName: "Kiraya Residency",
+    flatName: "Flat 202",
+  },
+  {
+    id: "BILL-2026-11",
+    billingMonth: "November 2026",
+    issuedDate: "01-11-2026",
+    createdAtMs: 1793491200000,
+    baseRent: 12000,
+    electricity: { charge: 700, units: 80, ratePerUnit: 8.75 },
+    water: { charge: 300 },
+    pngGas: { charge: 400 },
+    grandTotalBilled: 13400,
+    totalAmountPaid: 13400,
+    closingBalance: 0,
+    paymentMode: "GPay",
+    status: "Settled",
+    renterName: "Aarav Sharma",
+    uniqueId: "RNT-1006",
+    propertyName: "Kiraya Residency",
+    flatName: "Flat 202",
+  },
+];
+
+const sampleUtrs = [
+  {
+    id: "UTR_1",
+    utrNumber: "634018294710",
+    amount: 5000,
+    billingMonth: "December 2026",
+    receiptId: "BILL-2026-12",
+    paymentDate: "2026-12-05",
+    paymentMode: "PhonePe",
+    status: "Pending",
+    proofUrl: "https://example.com/proof1.jpg",
+  },
+  {
+    id: "UTR_2",
+    utrNumber: "521018294799",
+    amount: 13400,
+    billingMonth: "November 2026",
+    receiptId: "BILL-2026-11",
+    paymentDate: "2026-11-04",
+    paymentMode: "GPay",
+    status: "Approved",
+    proofUrl: "https://example.com/proof2.jpg",
+  },
+];
+
+test("recordDownloadedReceiptEntry tracks new downloads and increments count on repeat", () => {
+  let log = recordDownloadedReceiptEntry([], {
+    bill: sampleBills[1],
+    format: "HTML Receipt",
+    nowMs: 1000,
+    downloadedAtLabel: "14 Dec 2026, 09:00 AM",
+  });
+  assert.equal(log.length, 1);
+  assert.equal(log[0].receiptId, "BILL-2026-11");
+  assert.equal(log[0].downloadCount, 1);
+  assert.equal(log[0].status, "Paid");
+
+  log = recordDownloadedReceiptEntry(log, {
+    bill: sampleBills[1],
+    format: "Print / PDF",
+    nowMs: 2000,
+    downloadedAtLabel: "14 Dec 2026, 09:15 AM",
+  });
+  assert.equal(log.length, 1);
+  assert.equal(log[0].downloadCount, 2);
+  assert.equal(log[0].format, "Print / PDF");
+
+  const removed = removeDownloadedReceiptEntry(log, "BILL-2026-11");
+  assert.equal(removed.length, 0);
+});
+
+test("buildPaymentHistoryLedger, stats, and filtering combine bills and UTRs accurately", () => {
+  const downloads = recordDownloadedReceiptEntry([], {
+    bill: sampleBills[1],
+    nowMs: 1000,
+    downloadedAtLabel: "14 Dec 2026, 09:00 AM",
+  });
+
+  const ledger = buildPaymentHistoryLedger({
+    bills: sampleBills,
+    myUtrs: sampleUtrs,
+    downloadedReceipts: downloads,
+  });
+  assert.equal(ledger.length, 4);
+  const novBill = ledger.find((e) => e.id === "bill_BILL-2026-11");
+  assert.equal(novBill.receiptDownloaded, true);
+  assert.equal(novBill.downloadCount, 1);
+
+  const stats = computePaymentHistoryStats({
+    bills: sampleBills,
+    myUtrs: sampleUtrs,
+    downloadedReceipts: downloads,
+  });
+  assert.equal(stats.totalPaid, 18400);
+  assert.equal(stats.outstandingBalance, 8600);
+  assert.equal(stats.transactionCount, 4);
+  assert.equal(stats.pendingUtrCount, 1);
+  assert.equal(stats.downloadedReceiptsCount, 1);
+
+  const pendingOnly = filterPaymentHistory(ledger, { status: "Pending" });
+  assert.equal(pendingOnly.length, 1);
+  assert.equal(pendingOnly[0].utrNumber, "634018294710");
+
+  const searchUtr = filterPaymentHistory(ledger, { search: "521018294799" });
+  assert.equal(searchUtr.length, 1);
+  assert.equal(searchUtr[0].paymentMode, "GPay");
+});
+
+test("CSV export and standalone downloadable HTML receipt escape content safely", () => {
+  const ledger = buildPaymentHistoryLedger({ bills: sampleBills, myUtrs: sampleUtrs });
+  const csv = buildPaymentHistoryCsv(ledger);
+  assert.ok(csv.startsWith("Date,Billing Month,Type,"));
+  assert.ok(csv.includes("BILL-2026-12"));
+  assert.ok(csv.includes("UTR 634018294710"));
+
+  const html = buildDownloadableReceiptHtml({
+    bill: { ...sampleBills[0], renterName: '<script>alert("x")</script>' },
+    renterName: "Aarav",
+    uniqueId: "RNT-1006",
+    generatedAtLabel: "14 Dec 2026",
+  });
+  assert.ok(html.includes("KIRAYAHUB RENT RECEIPT"));
+  assert.ok(!html.includes("<script>alert"));
+  assert.ok(html.includes("&lt;script&gt;alert"));
+});

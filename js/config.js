@@ -25,6 +25,8 @@ export const GOOGLE_APPS_SCRIPT_URL =
 
 export const GOOGLE_DRIVE_FOLDER_ID = "17gWKZoBMIt4EeHqzjOLJHpRAoRLqlBWF";
 
+export const SITE_5_RESET_URL = "https://voxiodev.github.io/KirayaHub-Forget-Password/";
+
 export const COLLECTIONS = {
   PRIMARY_USERS: "admins",
   FALLBACK_USERS: "users",
@@ -47,6 +49,7 @@ export const STORAGE_KEYS = {
   ACTIVE_TAB: "kirayahub_site3_active_tab_v1",
   UI_STATE: "kirayahub_site3_ui_state_v1",
   WORKSPACE_CACHE: "kirayahub_site3_workspace_cache_v1",
+  DOWNLOADED_RECEIPTS: "kirayahub_site3_downloaded_receipts_v1",
 };
 
 export const ACCESS_DENIED_MSG =

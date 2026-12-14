@@ -12,6 +12,7 @@ import {
   STORAGE_KEYS,
   ACCESS_DENIED_MSG,
   SESSION_REVOCATION_MESSAGES,
+  SITE_5_RESET_URL,
   configureFirebaseAuthPersistence,
 } from "./config.js";
 import {
@@ -39,6 +40,8 @@ import {
   saveStoredUiState,
   syncPortalHistory,
   initRouterListeners,
+  loadDownloadedReceipts,
+  saveDownloadedReceipts,
 } from "./state-router.js";
 import { isSessionRemembered } from "./session-persistence.js";
 import {
@@ -67,7 +70,105 @@ import {
 import {
   renderLogin,
   renderPortal,
+  renderForgotPasswordPanelHtml,
 } from "./views.js";
+import { matchLoginAccount } from "./login-helpers.js";
+import {
+  normalizeResetEmail,
+  isValidResetEmail,
+  generateSixDigitOtp,
+  generateResetToken,
+  evaluateOtpRateLimit,
+  buildOtpFirestoreRecord,
+  verifyOtpSubmission,
+  buildResetTokenFirestoreRecord,
+  buildSite5ResetLink,
+  findRenterRecordByEmail,
+} from "./forgot-password-helpers.js";
+import {
+  toggleCategoryTagSelection,
+  validateMaintenanceDraft,
+  buildMaintenanceTicketPayload,
+  normalizeUrgencyLevel,
+} from "./maintenance-helpers.js";
+import {
+  buildPaymentHistoryLedger,
+  recordDownloadedReceiptEntry,
+  removeDownloadedReceiptEntry,
+  buildPaymentHistoryCsv,
+  buildDownloadableReceiptHtml,
+} from "./payment-history-helpers.js";
+
+function triggerBlobDownload(content, filename, mimeType) {
+  try {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function handleReceiptDownload(billId, mode = "html") {
+  const bill = state.bills.find((b) => String(b.id) === String(billId));
+  if (!bill) {
+    showToast("Receipt not found.", "error", { title: "Unavailable" });
+    return;
+  }
+  const nowMs = Date.now();
+  const timestampLabel = formatDateTimeIST(nowMs);
+  const formatLabel = mode === "print" ? "Print / PDF" : "HTML Receipt";
+
+  if (mode === "print") {
+    state.selectedReceipt = bill;
+  } else {
+    const html = buildDownloadableReceiptHtml({
+      bill,
+      property: state.property,
+      flat: state.flat,
+      renterName: state.flat?.renterName || state.session?.name || "Renter",
+      uniqueId: state.session?.uniqueId || "",
+      generatedAtLabel: timestampLabel,
+    });
+    const safeMonth = String(bill.billingMonth || bill.id || "Receipt")
+      .replace(/[^a-zA-Z0-9_-]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+    triggerBlobDownload(html, `KirayaHub-Receipt-${safeMonth}-${bill.id}.html`, "text/html;charset=utf-8");
+  }
+
+  state.downloadedReceipts = recordDownloadedReceiptEntry(state.downloadedReceipts, {
+    bill,
+    property: state.property,
+    flat: state.flat,
+    format: formatLabel,
+    nowMs,
+    downloadedAtLabel: timestampLabel,
+  });
+  saveDownloadedReceipts(state.downloadedReceipts);
+  render({ historyMode: "skip" });
+
+  if (mode === "print") {
+    setTimeout(() => {
+      try {
+        window.print();
+      } catch (_) {}
+    }, 80);
+    showToast("Receipt logged in Payment History and sent to Print / PDF.", "success", {
+      title: "Print / Save PDF",
+    });
+  } else {
+    showToast("Receipt downloaded and tracked in Payment History.", "success", {
+      title: "Receipt Downloaded",
+    });
+  }
+}
 
 /* ======================================================================
  * APPLICATION RENDER ORCHESTRATOR
@@ -119,9 +220,10 @@ export function bindEvents() {
   if (loginForm) {
     loginForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const u = document.getElementById("login-user").value.trim().toLowerCase();
+      const rawUser = document.getElementById("login-user").value.trim();
       const p = document.getElementById("login-pass").value;
       const rememberMe = Boolean(document.getElementById("login-remember")?.checked);
+      state.loginUser = rawUser;
       state.rememberMe = rememberMe;
       state.loginError = "";
       state.kickoutNotice = "";
@@ -135,13 +237,9 @@ export function bindEvents() {
             snap.forEach((d) => all.push({ docId: d.id, collection: col, ...d.data() }));
           } catch (_) {}
         }
-        const matched = all.find((r) => {
-          const ru = String(r.username || r.userName || "").trim().toLowerCase();
-          const rid = String(r.uniqueId || r.renterId || r.userId || "").trim().toLowerCase();
-          return (ru === u || (rid && rid === u)) && String(r.password || "") === p;
-        });
+        const matched = matchLoginAccount(all, rawUser, p);
         if (!matched) {
-          state.loginError = "Invalid Username or Password.";
+          state.loginError = "Invalid Username, Unique ID, or Password.";
         } else if (!isRenterRole(matched.role)) {
           state.loginError = ACCESS_DENIED_MSG;
         } else if (normalizeAccountStatus(matched) === "blocked" || isBlockedUser(matched)) {
@@ -178,6 +276,8 @@ export function bindEvents() {
             await persistSessionToFirestore(sess);
             const persistedSession = saveStoredSession(sess, rememberMe);
             state.session = persistedSession;
+            state.downloadedReceipts = loadDownloadedReceipts(persistedSession);
+            state.loginUser = "";
             state.loginBusy = false;
             startSessionListeners(persistedSession);
             render();
@@ -212,18 +312,317 @@ export function bindEvents() {
     });
   }
 
+  const syncForgotPassSlot = () => {
+    const btn = document.getElementById("forgot-pass-help-btn");
+    const slot = document.getElementById("forgot-pass-help-slot");
+    if (btn) {
+      btn.setAttribute("aria-expanded", state.forgotPass?.open ? "true" : "false");
+    }
+    if (slot) {
+      slot.innerHTML = renderForgotPasswordPanelHtml();
+      bindForgotPasswordEvents();
+    }
+  };
+
+  const resetForgotPassState = (open = false) => {
+    state.showForgotHelp = open;
+    state.forgotPass = {
+      open,
+      step: "email",
+      email: "",
+      emailLocked: false,
+      otp: "",
+      busy: false,
+      error: "",
+      success: "",
+      docId: "",
+      collection: "",
+      renterName: "",
+      remainingToday: 5,
+    };
+  };
+
+  const handleSendResetOtp = async () => {
+    const fp = state.forgotPass;
+    if (!fp || fp.busy) return;
+    const emailEl = document.getElementById("fp-email");
+    const rawEmail = fp.emailLocked ? fp.email : String(emailEl?.value || fp.email || "").trim();
+    const cleanEmail = normalizeResetEmail(rawEmail);
+
+    fp.email = rawEmail;
+    fp.error = "";
+    fp.success = "";
+
+    if (!isValidResetEmail(cleanEmail)) {
+      fp.error = "Please enter a valid registered email address.";
+      syncForgotPassSlot();
+      return;
+    }
+
+    fp.busy = true;
+    syncForgotPassSlot();
+
+    try {
+      const all = [];
+      for (const col of [COLLECTIONS.PRIMARY_USERS, COLLECTIONS.FALLBACK_USERS]) {
+        try {
+          const snap = await getDocs(collection(db, col));
+          snap.forEach((d) => all.push({ docId: d.id, collection: col, ...d.data() }));
+        } catch (_) {}
+      }
+
+      const matched = findRenterRecordByEmail(all, cleanEmail);
+      if (!matched) {
+        fp.busy = false;
+        fp.error = "No Renter account found with this email address.";
+        syncForgotPassSlot();
+        return;
+      }
+      if (!isRenterRole(matched.role)) {
+        fp.busy = false;
+        fp.error = ACCESS_DENIED_MSG;
+        syncForgotPassSlot();
+        return;
+      }
+      if (normalizeAccountStatus(matched) === "blocked" || isBlockedUser(matched)) {
+        fp.busy = false;
+        fp.error = SESSION_REVOCATION_MESSAGES.BLOCKED;
+        syncForgotPassSlot();
+        return;
+      }
+
+      const nowMs = Date.now();
+      const rate = evaluateOtpRateLimit(matched.passwordReset?.otpTimestamps, nowMs);
+      if (!rate.allowed) {
+        fp.busy = false;
+        fp.remainingToday = 0;
+        fp.error = "Maximum 5 OTP requests allowed per 24 hours for this email. Please try again later.";
+        showToast(fp.error, "error", { title: "Daily OTP Limit Reached" });
+        syncForgotPassSlot();
+        return;
+      }
+
+      // Email verified in Firebase: immediately lock/disable email input field
+      fp.email = cleanEmail;
+      fp.emailLocked = true;
+      fp.docId = matched.docId;
+      fp.collection = matched.collection;
+      fp.renterName = String(matched.name || matched.username || "Renter").trim();
+      const liveEmailInput = document.getElementById("fp-email");
+      if (liveEmailInput) {
+        liveEmailInput.value = cleanEmail;
+        liveEmailInput.disabled = true;
+      }
+
+      const otp = generateSixDigitOtp();
+      const otpRecord = buildOtpFirestoreRecord({
+        email: cleanEmail,
+        otp,
+        recentTimestamps: rate.recentTimestamps,
+        nowMs,
+      });
+
+      // Preserve any existing resetToken fields cleanly while updating OTP + 24h counter in Firebase
+      await updateDoc(doc(db, matched.collection, matched.docId), {
+        passwordReset: {
+          ...(matched.passwordReset && typeof matched.passwordReset === "object"
+            ? matched.passwordReset
+            : {}),
+          ...otpRecord,
+        },
+      });
+
+      const mailRes = await callAppsScript("send_password_reset_otp", {
+        email: cleanEmail,
+        otp,
+        renterName: fp.renterName,
+        expiresInMinutes: 5,
+      });
+
+      if (mailRes?.ok === false) {
+        throw new Error(sanitizeUserFacingMessage(mailRes.error, "Could not send OTP email. Please try again."));
+      }
+
+      fp.step = "otp";
+      fp.otp = "";
+      fp.busy = false;
+      fp.remainingToday = Math.max(0, rate.remaining - 1);
+      fp.success = `A 6-digit OTP has been sent to ${cleanEmail}. Valid for 5 minutes.`;
+      showToast("6-digit OTP sent to your email.", "success", { title: "OTP Sent" });
+      syncForgotPassSlot();
+      document.getElementById("fp-otp")?.focus();
+    } catch (err) {
+      fp.busy = false;
+      fp.error = sanitizeUserFacingMessage(err?.message, "Could not send OTP right now. Please try again.");
+      showToast(fp.error, "error", { title: "OTP Failed" });
+      syncForgotPassSlot();
+    }
+  };
+
+  const handleVerifyResetOtp = async () => {
+    const fp = state.forgotPass;
+    if (!fp || fp.busy || !fp.docId || !fp.collection) return;
+    const otpEl = document.getElementById("fp-otp");
+    const enteredOtp = String(otpEl?.value || fp.otp || "").replace(/\s+/g, "").trim();
+    fp.otp = enteredOtp;
+    fp.error = "";
+    fp.success = "";
+
+    if (!/^\d{6}$/.test(enteredOtp)) {
+      fp.error = "Please enter the 6-digit OTP sent to your email.";
+      syncForgotPassSlot();
+      return;
+    }
+
+    fp.busy = true;
+    syncForgotPassSlot();
+
+    try {
+      const userRef = doc(db, fp.collection, fp.docId);
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        fp.busy = false;
+        fp.error = "Account not found. Please contact your Property Admin.";
+        syncForgotPassSlot();
+        return;
+      }
+
+      const liveData = snap.data() || {};
+      const nowMs = Date.now();
+      const verdict = verifyOtpSubmission(liveData.passwordReset, enteredOtp, nowMs);
+
+      if (!verdict.valid) {
+        if (verdict.code === "MISMATCH") {
+          const patch = {
+            ...(liveData.passwordReset || {}),
+            otpAttempts: verdict.nextAttempts,
+          };
+          if (verdict.lockedOut) {
+            patch.otp = "";
+            patch.otpExpiresAt = 0;
+          }
+          await updateDoc(userRef, { passwordReset: patch }).catch(() => {});
+        }
+        fp.busy = false;
+        fp.error = verdict.error;
+        showToast(verdict.error, "error", { title: "OTP Verification Failed" });
+        syncForgotPassSlot();
+        return;
+      }
+
+      // OTP verified within 5 minutes -> generate 15-minute reset token, save in Firebase & email Site 5 link
+      const resetToken = generateResetToken();
+      const tokenRecord = buildResetTokenFirestoreRecord({
+        email: fp.email,
+        token: resetToken,
+        existingOtpTimestamps: liveData.passwordReset?.otpTimestamps,
+        nowMs,
+      });
+
+      await updateDoc(userRef, { passwordReset: tokenRecord });
+
+      const resetLink = buildSite5ResetLink(SITE_5_RESET_URL, fp.email, resetToken);
+      const linkRes = await callAppsScript("send_password_reset_link", {
+        email: fp.email,
+        resetLink,
+        renterName: fp.renterName || String(liveData.name || "Renter"),
+        expiresInMinutes: 15,
+      });
+
+      if (linkRes?.ok === false) {
+        throw new Error(
+          sanitizeUserFacingMessage(linkRes.error, "OTP verified, but reset link email could not be sent.")
+        );
+      }
+
+      fp.step = "sent";
+      fp.otp = "";
+      fp.busy = false;
+      fp.error = "";
+      fp.success = `OTP verified! A password reset link (valid for 15 minutes) has been sent to ${fp.email}.`;
+      showToast("Password reset link sent to your Gmail.", "success", { title: "Reset Link Sent" });
+      syncForgotPassSlot();
+    } catch (err) {
+      fp.busy = false;
+      fp.error = sanitizeUserFacingMessage(err?.message, "Could not verify OTP. Please try again.");
+      showToast(fp.error, "error", { title: "Verification Failed" });
+      syncForgotPassSlot();
+    }
+  };
+
+  const bindForgotPasswordEvents = () => {
+    const closeBtn = document.getElementById("fp-close-btn");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        resetForgotPassState(false);
+        syncForgotPassSlot();
+      });
+    }
+
+    const fpEmail = document.getElementById("fp-email");
+    if (fpEmail) {
+      fpEmail.addEventListener("input", () => {
+        if (!state.forgotPass.emailLocked) {
+          state.forgotPass.email = fpEmail.value;
+        }
+      });
+      fpEmail.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          void handleSendResetOtp();
+        }
+      });
+    }
+
+    const sendOtpBtn = document.getElementById("fp-send-otp-btn");
+    if (sendOtpBtn) {
+      sendOtpBtn.addEventListener("click", () => {
+        void handleSendResetOtp();
+      });
+    }
+
+    const resendOtpBtn = document.getElementById("fp-resend-otp-btn");
+    if (resendOtpBtn) {
+      resendOtpBtn.addEventListener("click", () => {
+        void handleSendResetOtp();
+      });
+    }
+
+    const fpOtp = document.getElementById("fp-otp");
+    if (fpOtp) {
+      fpOtp.addEventListener("input", () => {
+        fpOtp.value = fpOtp.value.replace(/\D+/g, "").slice(0, 6);
+        state.forgotPass.otp = fpOtp.value;
+      });
+      fpOtp.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          void handleVerifyResetOtp();
+        }
+      });
+    }
+
+    const verifyOtpBtn = document.getElementById("fp-verify-otp-btn");
+    if (verifyOtpBtn) {
+      verifyOtpBtn.addEventListener("click", () => {
+        void handleVerifyResetOtp();
+      });
+    }
+  };
+
   const forgotPassHelpBtn = document.getElementById("forgot-pass-help-btn");
   if (forgotPassHelpBtn) {
     forgotPassHelpBtn.addEventListener("click", () => {
-      state.showForgotHelp = !state.showForgotHelp;
-      forgotPassHelpBtn.setAttribute("aria-expanded", state.showForgotHelp ? "true" : "false");
-      const slot = document.getElementById("forgot-pass-help-slot");
-      if (slot) {
-        slot.innerHTML = state.showForgotHelp
-          ? `<p class="mt-2 rounded-xl border border-teal-200 bg-teal-50/80 px-3 py-2 text-xs text-[#0f766e]">For account security, Renter passwords are reset directly by your Property Admin.</p>`
-          : "";
+      const nextOpen = !state.forgotPass?.open;
+      resetForgotPassState(nextOpen);
+      syncForgotPassSlot();
+      if (nextOpen) {
+        document.getElementById("fp-email")?.focus();
       }
     });
+    if (state.forgotPass?.open) {
+      bindForgotPasswordEvents();
+    }
   }
 
   // Tab Switching
@@ -240,7 +639,7 @@ export function bindEvents() {
 
   // Quick Actions
   document.querySelectorAll("[data-action]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", (ev) => {
       const act = btn.dataset.action;
       if (act === "logout") forceLogout("", { clearRemote: true, notifyLogout: true });
       if (act === "refresh-ws") refreshAppsScriptData({ notify: true });
@@ -293,6 +692,75 @@ export function bindEvents() {
         state.passwordFeedback = { error: "", success: "", busy: false };
         render();
       }
+      if (act === "open-upi-pay") {
+        ev.preventDefault();
+        const upiId = btn.dataset.upiId || "";
+        if (upiId && navigator.clipboard?.writeText) {
+          navigator.clipboard.writeText(upiId).catch(() => {});
+        }
+        state.upiPayOpen = true;
+        render({ historyMode: "skip" });
+        if (upiId) {
+          showToast("UPI ID copied — open BHIM, GPay, PhonePe, or Paytm and paste to pay.", "success", {
+            title: "UPI ID Copied",
+          });
+        }
+      }
+      if (act === "download-upi-qr") {
+        const srcCanvas = document.getElementById("upi-qr-canvas");
+        if (!srcCanvas) {
+          showToast("QR code is not ready yet.", "error", { title: "Download Failed" });
+          return;
+        }
+        try {
+          const out = document.createElement("canvas");
+          out.width = 420;
+          out.height = 500;
+          const ctx = out.getContext("2d");
+          ctx.fillStyle = "#FFFFFF";
+          ctx.fillRect(0, 0, out.width, out.height);
+          ctx.fillStyle = "#0F4C4C";
+          ctx.font = "bold 22px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(btn.dataset.upiName || "KirayaHub Rent UPI", out.width / 2, 46);
+          ctx.drawImage(srcCanvas, 70, 68, 280, 280);
+          ctx.fillStyle = "#0F172A";
+          ctx.font = "bold 17px monospace";
+          ctx.fillText(btn.dataset.upiId || "", out.width / 2, 388);
+          if (btn.dataset.upiAmt) {
+            ctx.fillStyle = "#0F4C4C";
+            ctx.font = "bold 20px sans-serif";
+            ctx.fillText(`Payable: ${btn.dataset.upiAmt}`, out.width / 2, 428);
+          }
+          const amtNum = Number(btn.dataset.upiAmtNum || 0);
+          ctx.fillStyle = amtNum > 2000 ? "#B45309" : "#64748B";
+          ctx.font = "13px sans-serif";
+          ctx.fillText(
+            amtNum > 2000
+              ? "Gallery scan max ₹2,000 • Pay >₹2,000 via UPI ID"
+              : "Scan with BHIM, Google Pay, PhonePe, or Paytm",
+            out.width / 2,
+            466
+          );
+          const link = document.createElement("a");
+          link.download = "KirayaHub-Rent-UPI-QR.png";
+          link.href = out.toDataURL("image/png");
+          link.click();
+          if (amtNum > 2000) {
+            showToast(
+              "QR saved, but UPI apps limit gallery QR scans to ₹2,000. Use Pay to UPI ID for amounts above ₹2,000.",
+              "error",
+              { title: "₹2,000 Gallery QR Limit" }
+            );
+          } else {
+            showToast("QR code saved. Open BHIM or any UPI app and scan from gallery.", "success", {
+              title: "QR Downloaded",
+            });
+          }
+        } catch (_) {
+          showToast("Could not download QR image.", "error", { title: "Download Failed" });
+        }
+      }
       if (act === "install-pwa") {
         const wasMenuOpen = state.mobileMenuOpen;
         state.mobileMenuOpen = false;
@@ -301,6 +769,29 @@ export function bindEvents() {
             render({ historyMode: "skip" });
           }
         });
+      }
+      if (act === "export-payment-csv") {
+        const entries = buildPaymentHistoryLedger({
+          bills: state.bills,
+          myUtrs: state.myUtrs,
+          downloadedReceipts: state.downloadedReceipts,
+          property: state.property,
+          flat: state.flat,
+        });
+        if (!entries.length) {
+          showToast("No transactions available to export.", "info", { title: "Nothing to Export" });
+          return;
+        }
+        const csv = buildPaymentHistoryCsv(entries);
+        const uid = String(state.session?.uniqueId || "renter").replace(/[^a-zA-Z0-9_-]+/g, "");
+        triggerBlobDownload(csv, `KirayaHub-Payment-History-${uid}.csv`, "text/csv;charset=utf-8");
+        showToast("Payment history CSV downloaded.", "success", { title: "Export Complete" });
+      }
+      if (act === "clear-download-log") {
+        state.downloadedReceipts = [];
+        saveDownloadedReceipts([]);
+        render({ historyMode: "skip" });
+        showToast("Downloaded receipts log cleared.", "info", { title: "Log Cleared" });
       }
     })
   );
@@ -319,6 +810,11 @@ export function bindEvents() {
         state.profileModalOpen = false;
         state.profileAction = "";
       }
+      if (t === "upi-pay") {
+        state.upiPayOpen = false;
+        render({ historyMode: "skip" });
+        return;
+      }
       if (t === "ios-install") {
         closeIosInstallGuide();
         render({ historyMode: "skip" });
@@ -333,6 +829,81 @@ export function bindEvents() {
     btn.addEventListener("click", () => {
       state.selectedReceipt = state.bills.find((b) => String(b.id) === btn.dataset.openReceipt) || null;
       render();
+    })
+  );
+
+  // Download & Print Receipt (tracks in Payment History -> Downloaded Receipts)
+  document.querySelectorAll("[data-download-receipt]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      handleReceiptDownload(btn.dataset.downloadReceipt, "html");
+    })
+  );
+  document.querySelectorAll("[data-print-receipt]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      handleReceiptDownload(btn.dataset.printReceipt, "print");
+    })
+  );
+  document.querySelectorAll("[data-remove-download-log]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.downloadedReceipts = removeDownloadedReceiptEntry(
+        state.downloadedReceipts,
+        btn.dataset.removeDownloadLog
+      );
+      saveDownloadedReceipts(state.downloadedReceipts);
+      render({ historyMode: "skip" });
+      showToast("Removed from downloaded receipts log.", "info", { title: "Entry Removed" });
+    })
+  );
+
+  // Payment History View Switcher & Filters
+  document.querySelectorAll("[data-ph-view]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const next = btn.dataset.phView === "downloads" ? "downloads" : "transactions";
+      if (state.paymentHistoryView !== next) {
+        state.paymentHistoryView = next;
+        render({ historyMode: "skip" });
+      }
+    })
+  );
+  document.querySelectorAll("[data-ph-filter-status]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.paymentHistoryFilters.status = btn.dataset.phFilterStatus || "all";
+      render({ historyMode: "skip" });
+    })
+  );
+  const phSearch = document.getElementById("ph-search");
+  if (phSearch) {
+    phSearch.addEventListener("input", () => {
+      const pos = phSearch.selectionStart ?? phSearch.value.length;
+      state.paymentHistoryFilters.search = phSearch.value;
+      render({ historyMode: "skip" });
+      const nextEl = document.getElementById("ph-search");
+      if (nextEl) {
+        nextEl.focus();
+        try {
+          nextEl.setSelectionRange(pos, pos);
+        } catch (_) {}
+      }
+    });
+  }
+  const phKind = document.getElementById("ph-filter-kind");
+  if (phKind) {
+    phKind.addEventListener("change", () => {
+      state.paymentHistoryFilters.kind = phKind.value || "all";
+      render({ historyMode: "skip" });
+    });
+  }
+  const phMode = document.getElementById("ph-filter-mode");
+  if (phMode) {
+    phMode.addEventListener("change", () => {
+      state.paymentHistoryFilters.mode = phMode.value || "all";
+      render({ historyMode: "skip" });
+    });
+  }
+  document.querySelectorAll("[data-ph-clear-filters]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.paymentHistoryFilters = { status: "all", kind: "all", mode: "all", search: "" };
+      render({ historyMode: "skip" });
     })
   );
 
@@ -389,6 +960,22 @@ export function bindEvents() {
         setTimeout(() => (btn.textContent = "Copy"), 1800);
       } catch (_) {
         showToast("Could not copy UPI ID.", "error", { title: "Copy Failed" });
+      }
+    })
+  );
+
+  // Copy Generic Text (e.g. Payable Amount in UPI Pay Modal)
+  document.querySelectorAll("[data-copy-text]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const label = btn.dataset.copyLabel || "Text";
+      const orig = btn.textContent;
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copyText || "");
+        btn.textContent = "Copied";
+        showToast(`${label} copied to clipboard.`, "success", { title: "Copied" });
+        setTimeout(() => (btn.textContent = orig), 1800);
+      } catch (_) {
+        showToast(`Could not copy ${label.toLowerCase()}.`, "error", { title: "Copy Failed" });
       }
     })
   );
@@ -559,21 +1146,158 @@ export function bindEvents() {
     });
   }
 
-  // Maintenance Complaint Submit
+  // Maintenance Ticketing Interactive Controls & Submit
+  const syncMaintDraftInputs = () => {
+    const titleEl = document.getElementById("maint-title");
+    const locEl = document.getElementById("maint-location");
+    const descEl = document.getElementById("maint-desc");
+    if (titleEl) state.maintDraft.title = titleEl.value;
+    if (locEl) state.maintDraft.location = locEl.value;
+    if (descEl) state.maintDraft.description = descEl.value;
+  };
+
+  document.querySelectorAll("[data-maint-focus-form]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const formEl = document.getElementById("maint-form");
+      if (formEl) {
+        formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      const titleEl = document.getElementById("maint-title");
+      if (titleEl) {
+        setTimeout(() => titleEl.focus({ preventScroll: true }), 180);
+      }
+    })
+  );
+
+  document.querySelectorAll("[data-maint-category]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      syncMaintDraftInputs();
+      state.maintDraft.categoryTags = toggleCategoryTagSelection(
+        state.maintDraft.categoryTags,
+        btn.dataset.maintCategory,
+        3
+      );
+      state.maintFeedback.error = "";
+      render({ historyMode: "skip" });
+    })
+  );
+
+  document.querySelectorAll("[data-maint-urgency]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      syncMaintDraftInputs();
+      state.maintDraft.urgency = normalizeUrgencyLevel(btn.dataset.maintUrgency);
+      state.maintFeedback.priority = state.maintDraft.urgency;
+      state.maintFeedback.error = "";
+      render({ historyMode: "skip" });
+    })
+  );
+
+  ["maint-title", "maint-location", "maint-desc"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const evt = el.tagName === "SELECT" ? "change" : "input";
+    el.addEventListener(evt, syncMaintDraftInputs);
+  });
+
+  document.querySelectorAll("[data-maint-reset]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.maintDraft = {
+        title: "",
+        categoryTags: ["Plumbing & Water"],
+        urgency: "Normal",
+        location: "Kitchen",
+        description: "",
+      };
+      state.maintFeedback = { error: "", success: "", busy: false, priority: "Normal" };
+      render({ historyMode: "skip" });
+    })
+  );
+
+  document.querySelectorAll("[data-maint-filter-status]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.maintFilters.status = btn.dataset.maintFilterStatus || "all";
+      render({ historyMode: "skip" });
+    })
+  );
+  const maintSearch = document.getElementById("maint-search");
+  if (maintSearch) {
+    maintSearch.addEventListener("input", () => {
+      const pos = maintSearch.selectionStart ?? maintSearch.value.length;
+      state.maintFilters.search = maintSearch.value;
+      render({ historyMode: "skip" });
+      const nextEl = document.getElementById("maint-search");
+      if (nextEl) {
+        nextEl.focus();
+        try {
+          nextEl.setSelectionRange(pos, pos);
+        } catch (_) {}
+      }
+    });
+  }
+  const maintFilterUrgency = document.getElementById("maint-filter-urgency");
+  if (maintFilterUrgency) {
+    maintFilterUrgency.addEventListener("change", () => {
+      state.maintFilters.urgency = maintFilterUrgency.value || "all";
+      render({ historyMode: "skip" });
+    });
+  }
+  const maintFilterCategory = document.getElementById("maint-filter-category");
+  if (maintFilterCategory) {
+    maintFilterCategory.addEventListener("change", () => {
+      state.maintFilters.category = maintFilterCategory.value || "all";
+      render({ historyMode: "skip" });
+    });
+  }
+  const maintSort = document.getElementById("maint-sort");
+  if (maintSort) {
+    maintSort.addEventListener("change", () => {
+      state.maintFilters.sortBy = maintSort.value || "newest";
+      render({ historyMode: "skip" });
+    });
+  }
+  document.querySelectorAll("[data-maint-clear-filters]").forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.maintFilters = {
+        status: "all",
+        urgency: "all",
+        category: "all",
+        search: "",
+        sortBy: "newest",
+      };
+      render({ historyMode: "skip" });
+    })
+  );
+
   const maintForm = document.getElementById("maint-form");
   if (maintForm) {
     maintForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const cat = document.getElementById("maint-cat").value;
-      const prio = document.getElementById("maint-prio").value;
-      const desc = document.getElementById("maint-desc").value.trim();
-      const file = document.getElementById("maint-file").files?.[0];
-      state.maintFeedback = { error: "", success: "", busy: true };
-      render();
+      syncMaintDraftInputs();
+      const validation = validateMaintenanceDraft(state.maintDraft);
+      if (!validation.valid) {
+        state.maintFeedback = {
+          error: validation.error,
+          success: "",
+          busy: false,
+          priority: state.maintDraft.urgency,
+        };
+        showToast(validation.error, "error", { title: "Check Repair Form" });
+        render({ historyMode: "skip" });
+        return;
+      }
+
+      const file = document.getElementById("maint-file")?.files?.[0];
+      state.maintFeedback = {
+        error: "",
+        success: "",
+        busy: true,
+        priority: validation.clean.urgency,
+      };
+      render({ historyMode: "skip" });
+
       try {
         const s = state.session;
         const nowMs = Date.now();
-        const ticketId = `TKT-${String(nowMs).slice(-6)}`;
         let photoUrl = "";
         let photoFileId = "";
         if (file) {
@@ -583,44 +1307,55 @@ export function bindEvents() {
             fileName: `TKT_${s.uniqueId}_${nowMs}.jpg`,
             mimeType: comp.mimeType,
             category: "maintenance_issue",
-            label: `${s.uniqueId}_${ticketId}`,
+            label: `${s.uniqueId}_TKT-${String(nowMs).slice(-6)}`,
           });
           photoUrl = up.directUrl;
           photoFileId = up.fileId;
         }
-        const ticket = {
-          id: `tkt_${nowMs}`,
-          ticketId,
-          uniqueId: s.uniqueId,
-          renterId: s.uniqueId,
-          userName: state.flat?.renterName || s.name,
-          renterName: state.flat?.renterName || s.name,
-          propertyId: state.property?.id || s.propertyId || "",
-          propertyName: state.property?.name || s.assignedProperty || "",
-          flatId: state.flat?.id || s.flatId || "",
-          flatName: state.flat?.flatName || s.assignedFlat || "",
-          category: cat,
-          priority: prio,
-          issue: desc,
-          description: desc,
+        const ticket = buildMaintenanceTicketPayload({
+          session: s,
+          flat: state.flat,
+          property: state.property,
+          draft: validation.clean,
           photoUrl,
           photoFileId,
-          status: "Pending",
-          adminNotes: "",
-          date: todayISOIST(),
-          createdAtMs: nowMs,
-          updatedAt: formatDateTimeIST(nowMs),
-        };
+          nowMs,
+          dateStr: todayISOIST(),
+          updatedAtStr: formatDateTimeIST(nowMs),
+        });
         await setDoc(doc(db, COLLECTIONS.MAINTENANCE, ticket.id), ticket);
         callAppsScript("submit_maintenance_ticket", { ticket }).catch(() => {});
-        state.maintFeedback = { error: "", success: "Maintenance request saved successfully.", busy: false };
-        showToast(state.maintFeedback.success, "success", { title: "Request Saved" });
+
+        // Optimistically prepend so the new ticket is immediately visible in the list
+        state.tickets = [
+          ticket,
+          ...state.tickets.filter((existing) => existing.id !== ticket.id),
+        ];
+        state.maintDraft = {
+          title: "",
+          categoryTags: ["Plumbing & Water"],
+          urgency: "Normal",
+          location: "Kitchen",
+          description: "",
+        };
+        state.maintFeedback = {
+          error: "",
+          success: `Repair ticket ${ticket.ticketId} (${ticket.urgency} urgency) submitted successfully.`,
+          busy: false,
+          priority: "Normal",
+        };
+        showToast(state.maintFeedback.success, "success", { title: "Ticket Submitted" });
       } catch (err) {
         const safeErr = sanitizeUserFacingMessage(err?.message, "Failed to log request. Please try again.");
-        state.maintFeedback = { error: safeErr, success: "", busy: false };
+        state.maintFeedback = {
+          error: safeErr,
+          success: "",
+          busy: false,
+          priority: state.maintDraft.urgency,
+        };
         showToast(safeErr, "error", { title: "Submission Failed" });
       }
-      render();
+      render({ historyMode: "skip" });
     });
   }
 

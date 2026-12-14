@@ -4,7 +4,7 @@ import {
   TOAST_AUTO_DISMISS_MS,
   TOAST_FADE_OUT_MS,
 } from "./config.js";
-export { buildUpiUri } from "./upi-helpers.js";
+export { buildUpiUri, buildUpiIntentUri } from "./upi-helpers.js";
 
 /* ======================================================================
  * STRICT UNIQUE ID ISOLATION & FORMATTING HELPERS
