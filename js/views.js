@@ -26,6 +26,7 @@ import { computeReceiptSummary } from "./receipt-helpers.js";
 import { pwaState } from "./pwa.js";
 import { renderMaintenanceTab } from "./view-maintenance.js";
 import { renderPaymentHistoryTab } from "./view-payment-history.js";
+import { resolveContactModalData } from "./contact-helpers.js";
 
 /* ======================================================================
  * BRANDING & LOGIN VIEW
@@ -434,7 +435,6 @@ export function renderActiveTab() {
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
                   ${unreadChat ? `<span class="absolute top-1 right-1 h-2 w-2 rounded-full bg-rose-400"></span>` : ""}
                 </button>
-                <button type="button" data-tab="profile" aria-label="My Profile" class="h-9 w-9 rounded-full bg-white text-[#0F4C4C] font-display font-bold text-xs flex items-center justify-center shadow-xs cursor-pointer">${esc(getInitials(renterName))}</button>
               </div>
             </div>
 
@@ -445,7 +445,6 @@ export function renderActiveTab() {
                   <h2 class="font-display text-2xl font-bold text-white truncate">${esc(renterName)}</h2>
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-emerald-300 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm4.3 7.61-4.88 5.2a1 1 0 0 1-1.45.02l-2.28-2.28a1 1 0 1 1 1.42-1.42l1.55 1.56 4.18-4.45a1 1 0 0 1 1.46 1.37Z"/></svg>
                 </div>
-                <p class="mt-1 text-xs font-medium text-teal-100/85 truncate">${esc(propName)} &middot; ${esc(flatName)}</p>
               </div>
               ${statusChip}
             </div>
@@ -1644,32 +1643,157 @@ export function renderOverlays() {
     `;
   }
 
-  // Contact Modal (Quick-Call Contact Cards)
+  // Contact Modal (Redesigned 5-Field Property & Office Contact Directory)
   if (state.contactOpen) {
-    const c = state.contactInfo;
-    const wa = String(c?.phone || "").replace(/\D/g, "");
-    const waNum = wa.length === 10 ? "91" + wa : wa;
+    const contact = resolveContactModalData(state.contactInfo, state.property);
     html += `
-      <div class="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4" data-close-overlay="contact">
-        <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden" onclick="event.stopPropagation()">
-          <div class="px-5 py-4 bg-[#0F4C4C] text-white flex justify-between items-center">
-            <h2 class="font-display font-bold">Landlord &amp; Caretaker</h2>
-            <button type="button" data-close-overlay="contact" class="px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer">Close</button>
+      <div class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4" data-close-overlay="contact">
+        <div role="dialog" aria-modal="true" aria-labelledby="kh-contact-modal-title" class="kh-contact-card w-full max-w-[460px] max-h-[90vh] bg-white rounded-3xl border border-slate-200/90 shadow-2xl overflow-hidden flex flex-col" onclick="event.stopPropagation()">
+          <!-- Teal Header -->
+          <div class="px-6 py-4 kh-hero-teal text-white flex items-center justify-between gap-4 shrink-0">
+            <div class="min-w-0">
+              <h2 id="kh-contact-modal-title" class="font-display text-lg font-bold tracking-tight text-white truncate">Landlord &amp; Office Contact</h2>
+            </div>
+            <button type="button" data-close-overlay="contact" aria-label="Close contact dialog" class="h-10 w-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0 cursor-pointer transition">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </button>
           </div>
-          <div class="p-5 space-y-3 text-sm">
+
+          <!-- Scrollable Contact Body -->
+          <div class="overflow-y-auto flex-1">
             ${
-              !c
-                ? `<p class="text-slate-500 text-center py-4">Contact details not published yet.</p>`
-                : `
-              <div class="rounded-xl bg-[#F3F6F8] p-3.5">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Primary Contact</p>
-                <p class="font-display text-base font-bold text-slate-900 mt-0.5">${esc(c.name || "Property Admin")}</p>
+              !contact.hasAnyData
+                ? `
+              <div class="px-6 py-10 text-center space-y-2.5">
+                <div class="h-12 w-12 rounded-2xl kh-contact-icon-slate mx-auto flex items-center justify-center">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                </div>
+                <p class="font-display text-base font-bold text-slate-900">Contact details not published yet</p>
+                <p class="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">Your Property Admin has not shared office phone or address details yet.</p>
               </div>
-              ${c.phone ? `<div class="flex justify-between items-center rounded-xl border border-slate-200 p-3.5"><span class="font-mono font-semibold text-slate-900">${esc(c.phone)}</span><a href="tel:${esc(c.phone)}" class="px-3.5 py-1.5 rounded-xl bg-[#0F4C4C] text-white text-xs font-semibold">Call Now</a></div>` : ""}
-              ${waNum ? `<div class="flex justify-between items-center rounded-xl border border-slate-200 p-3.5"><span class="font-medium text-slate-700">WhatsApp Support</span><a href="https://wa.me/${esc(waNum)}" target="_blank" rel="noreferrer" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold">Message</a></div>` : ""}
-              ${c.email ? `<div class="rounded-xl bg-[#F3F6F8] p-3.5 text-xs"><strong>Email:</strong> ${esc(c.email)}</div>` : ""}
-              ${c.secondaryPhone ? `<div class="flex justify-between items-center rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs"><span><strong>Emergency:</strong> <span class="font-mono font-semibold">${esc(c.secondaryPhone)}</span></span><a href="tel:${esc(c.secondaryPhone)}" class="px-3 py-1 rounded-lg bg-amber-600 text-white font-semibold">Call</a></div>` : ""}
-              ${c.address ? `<div class="rounded-xl border border-slate-200 p-3.5 text-xs text-slate-600">${esc(c.address)}</div>` : ""}
+            `
+                : `
+              <!-- 1. Contact / Office Name -->
+              <div class="px-6 py-4 bg-[#F3F6F8] border-b border-slate-200/80 flex items-center gap-3.5">
+                <div class="h-12 w-12 rounded-2xl bg-[#0F4C4C] text-white font-display font-bold text-sm flex items-center justify-center shrink-0 shadow-xs" aria-hidden="true">
+                  ${esc(contact.officeInitials)}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-medium text-slate-500">Contact / Office Name</p>
+                  <p class="font-display text-base sm:text-[17px] font-bold text-slate-900 leading-snug break-words mt-0.5">${esc(contact.officeName)}</p>
+                  ${contact.scopeLabel ? `<p class="text-xs text-slate-500 truncate mt-0.5">${esc(contact.scopeLabel)}</p>` : ""}
+                </div>
+              </div>
+
+              <!-- 2–5. Contact Details Directory -->
+              <div class="px-6 divide-y divide-slate-100">
+                <!-- 2. Primary Phone -->
+                <div class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                  <div class="flex items-start gap-3 min-w-0">
+                    <span class="h-10 w-10 rounded-xl kh-contact-icon-teal flex items-center justify-center shrink-0" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                    </span>
+                    <div class="min-w-0">
+                      <p class="text-xs font-medium text-slate-500">Primary Phone</p>
+                      ${
+                        contact.primaryPhone
+                          ? `<p class="font-mono text-sm font-semibold text-slate-900 tabular-nums mt-0.5 break-all">${esc(contact.primaryPhone)}</p>`
+                          : `<p class="text-sm text-slate-400 mt-0.5">Not provided</p>`
+                      }
+                    </div>
+                  </div>
+                  ${
+                    contact.primaryPhone
+                      ? `
+                    <div class="pl-[52px] sm:pl-0 flex items-center gap-2 shrink-0">
+                      <a href="${esc(contact.primaryPhoneHref)}" class="min-h-[40px] px-3.5 rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0 transition">Call</a>
+                      <button type="button" data-copy-text="${esc(contact.primaryPhone)}" data-copy-label="Primary Phone" aria-label="Copy Primary Phone" class="min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition">Copy</button>
+                    </div>
+                  `
+                      : ""
+                  }
+                </div>
+
+                <!-- 3. Support Email -->
+                <div class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                  <div class="flex items-start gap-3 min-w-0">
+                    <span class="h-10 w-10 rounded-xl kh-contact-icon-sky flex items-center justify-center shrink-0" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+                    </span>
+                    <div class="min-w-0">
+                      <p class="text-xs font-medium text-slate-500">Support Email</p>
+                      ${
+                        contact.supportEmail
+                          ? `<p class="text-sm font-medium text-slate-900 mt-0.5 break-all">${esc(contact.supportEmail)}</p>`
+                          : `<p class="text-sm text-slate-400 mt-0.5">Not provided</p>`
+                      }
+                    </div>
+                  </div>
+                  ${
+                    contact.supportEmail
+                      ? `
+                    <div class="pl-[52px] sm:pl-0 flex items-center gap-2 shrink-0">
+                      <a href="${esc(contact.supportEmailHref)}" class="min-h-[40px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0 transition">Email</a>
+                      <button type="button" data-copy-text="${esc(contact.supportEmail)}" data-copy-label="Support Email" aria-label="Copy Support Email" class="min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition">Copy</button>
+                    </div>
+                  `
+                      : ""
+                  }
+                </div>
+
+                <!-- 4. WhatsApp No. -->
+                <div class="py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+                  <div class="flex items-start gap-3 min-w-0">
+                    <span class="h-10 w-10 rounded-xl kh-contact-icon-emerald flex items-center justify-center shrink-0" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
+                    </span>
+                    <div class="min-w-0">
+                      <p class="text-xs font-medium text-slate-500">WhatsApp No.${contact.whatsappIsFallback ? ` <span class="text-slate-400">&middot; Primary</span>` : ""}</p>
+                      ${
+                        contact.whatsappNo
+                          ? `<p class="font-mono text-sm font-semibold text-slate-900 tabular-nums mt-0.5 break-all">${esc(contact.whatsappNo)}</p>`
+                          : `<p class="text-sm text-slate-400 mt-0.5">Not provided</p>`
+                      }
+                    </div>
+                  </div>
+                  ${
+                    contact.whatsappHref
+                      ? `
+                    <div class="pl-[52px] sm:pl-0 flex items-center gap-2 shrink-0">
+                      <a href="${esc(contact.whatsappHref)}" target="_blank" rel="noreferrer" class="min-h-[40px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap shrink-0 transition">Message</a>
+                      <button type="button" data-copy-text="${esc(contact.whatsappNo)}" data-copy-label="WhatsApp No." aria-label="Copy WhatsApp Number" class="min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition">Copy</button>
+                    </div>
+                  `
+                      : ""
+                  }
+                </div>
+
+                <!-- 5. Office / Property Address -->
+                <div class="py-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5 sm:gap-3">
+                  <div class="flex items-start gap-3 min-w-0">
+                    <span class="h-10 w-10 rounded-xl kh-contact-icon-slate flex items-center justify-center shrink-0" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+                    </span>
+                    <div class="min-w-0">
+                      <p class="text-xs font-medium text-slate-500">Office / Property Address</p>
+                      ${
+                        contact.officeAddress
+                          ? `<p class="text-sm text-slate-700 leading-relaxed mt-0.5 break-words">${esc(contact.officeAddress)}</p>`
+                          : `<p class="text-sm text-slate-400 mt-0.5">Not provided</p>`
+                      }
+                    </div>
+                  </div>
+                  ${
+                    contact.officeAddress
+                      ? `
+                    <div class="pl-[52px] sm:pl-0 flex items-center shrink-0">
+                      <button type="button" data-copy-text="${esc(contact.officeAddress)}" data-copy-label="Office Address" aria-label="Copy Office / Property Address" class="min-h-[40px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition">Copy</button>
+                    </div>
+                  `
+                      : ""
+                  }
+                </div>
+              </div>
             `
             }
           </div>
