@@ -2019,7 +2019,6 @@ export function renderPortal() {
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
                 ${unreadChat ? `<span class="absolute top-1 right-1 h-2 w-2 rounded-full bg-rose-400"></span>` : ""}
               </button>
-              <button type="button" data-tab="profile" aria-label="Profile" class="h-9 w-9 rounded-full bg-white text-[#0F4C4C] font-display font-bold text-xs flex items-center justify-center cursor-pointer">${esc(initials)}</button>
             </div>
           </header>
         `
