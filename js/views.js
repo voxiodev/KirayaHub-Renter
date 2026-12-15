@@ -2091,10 +2091,6 @@ export function renderPortal() {
             <button type="button" data-action="open-contact" aria-label="Contact Landlord" class="h-10 w-10 rounded-full border border-slate-200 bg-[#F3F6F8] hover:bg-slate-200/70 text-slate-700 flex items-center justify-center cursor-pointer transition">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             </button>
-            <button type="button" data-action="toggle-profile-menu" aria-label="Open Profile Menu" aria-expanded="${state.profileMenuOpen ? "true" : "false"}" class="h-10 pl-1.5 pr-3 rounded-full border border-slate-200 bg-[#F3F6F8] hover:bg-slate-200/70 inline-flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer transition">
-              <span class="h-7 w-7 rounded-full bg-[#0F4C4C] text-white font-display font-bold text-[11px] flex items-center justify-center shrink-0">${esc(initials)}</span>
-              <span class="max-w-[110px] truncate">${esc(renterName)}</span>
-            </button>
 
             ${
               state.profileMenuOpen
