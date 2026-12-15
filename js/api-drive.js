@@ -261,6 +261,15 @@ export async function callAppsScript(action, payload = {}) {
   return JSON.parse(await res.text());
 }
 
+export async function sendAppsScriptNoCors(payload) {
+  await fetch(GOOGLE_APPS_SCRIPT_URL, {
+    method: "POST",
+    mode: "no-cors",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function uploadImageToDrive({ fileBase64, fileName, mimeType, category, label }) {
   const res = await callAppsScript("upload_drive_file", {
     folderId: GOOGLE_DRIVE_FOLDER_ID,

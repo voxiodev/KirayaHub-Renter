@@ -1,16 +1,29 @@
 /* ======================================================================
- * PURE FORGOT PASSWORD HELPERS (SITE 3 + SITE 5 SHARED LOGIC)
- * - 6-digit cryptographic OTP (valid 5 minutes)
- * - Strict max 5 OTPs per email per rolling 24 hours
- * - 64-char cryptographic reset token (valid 15 minutes)
- * - Site 5 clickable reset link builder & token verifier
+ * PURE FORGOT PASSWORD HELPERS
+ * - Case-insensitive lookup across 'users' and 'admins' collections
+ * - Daily OTP limit (max 5/day per Gmail) stored in 'otp_limits'
+ * - 6-digit OTP (5-minute expiry) stored in 'password_otps'
+ * - Unique reset token (15-minute expiry) stored in 'reset_tokens'
+ * - Google Apps Script no-cors JSON payload builders
  * ==================================================================== */
 
-export const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes (300000 ms)
-export const RESET_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes (900000 ms)
-export const OTP_RATE_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
-export const MAX_OTPS_PER_24H = 5;
-export const MAX_OTP_VERIFY_ATTEMPTS = 5;
+export const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const RESET_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
+export const MAX_OTPS_PER_DAY = 5;
+
+export const FORGOT_PASSWORD_MESSAGES = {
+  EMAIL_NOT_FOUND: "Email not found in our records.",
+  DAILY_LIMIT_REACHED:
+    "Daily limit of 5 OTPs reached for this Gmail. Try again tomorrow.",
+  OTP_SENT:
+    "A 6-digit OTP has been sent to your Gmail (valid for 5 minutes).",
+  OTP_EXPIRED:
+    "This OTP has expired (valid for 5 minutes). Please request a new OTP.",
+  OTP_INVALID: "Invalid OTP. Please check your Gmail and try again.",
+  OTP_MISSING: "Invalid or expired OTP. Please request a new OTP.",
+  LINK_SENT:
+    "OTP verified! A password reset link valid for 15 minutes has been sent to your Gmail.",
+};
 
 export function normalizeResetEmail(raw) {
   return String(raw ?? "").trim().toLowerCase();
@@ -21,9 +34,31 @@ export function isValidResetEmail(raw) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
 }
 
+/**
+ * Produces a Firestore-safe document ID keyed by email (lowercased & trimmed).
+ * Replaces characters invalid or awkward in Firebase keys while preserving uniqueness.
+ */
+export function sanitizeEmailForDocId(raw) {
+  return normalizeResetEmail(raw)
+    .replace(/[.#$/[\]\s]/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+/**
+ * Returns YYYY-MM-DD in IST (Asia/Kolkata) for consistent daily OTP limit tracking.
+ */
+export function getTodayDateKey(nowMs = Date.now()) {
+  const dt = new Date(Number(nowMs));
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(dt);
+}
+
 export function generateSixDigitOtp() {
   if (typeof globalThis.crypto?.getRandomValues === "function") {
-    // Rejection sampling to avoid modulo bias for [100000, 999999]
     const range = 900000;
     const maxUnbiased = Math.floor(0xffffffff / range) * range;
     const buf = new Uint32Array(1);
@@ -47,176 +82,174 @@ export function generateResetToken() {
   return (part() + part() + part()).slice(0, 64);
 }
 
-export function evaluateOtpRateLimit(existingTimestamps, nowMs = Date.now()) {
-  const cutoff = Number(nowMs) - OTP_RATE_WINDOW_MS;
-  const recent = (Array.isArray(existingTimestamps) ? existingTimestamps : [])
-    .map((v) => Number(v))
-    .filter((ts) => Number.isFinite(ts) && ts > cutoff && ts <= Number(nowMs) + 60000)
-    .sort((a, b) => a - b);
+/**
+ * Finds a matching account across 'users' and 'admins' collections (case-insensitive).
+ * Returns { collectionName, docId, email, data } or null.
+ */
+export function findAccountByEmail(records, rawEmail) {
+  const target = normalizeResetEmail(rawEmail);
+  if (!target || !Array.isArray(records)) return null;
 
-  const count = recent.length;
-  const allowed = count < MAX_OTPS_PER_24H;
-  const remaining = Math.max(0, MAX_OTPS_PER_24H - count);
-  const nextAvailableAtMs = !allowed && recent.length > 0 ? recent[0] + OTP_RATE_WINDOW_MS : 0;
-
-  return {
-    allowed,
-    count,
-    remaining,
-    recentTimestamps: recent,
-    nextAvailableAtMs,
-  };
+  for (const r of records) {
+    if (!r || typeof r !== "object") continue;
+    if (normalizeResetEmail(r.email) === target) {
+      const collectionName = String(r.collectionName || r.collection || "").trim();
+      const docId = String(r.docId || r.id || "").trim();
+      if (collectionName && docId) {
+        return {
+          ...r,
+          collectionName,
+          docId,
+          email: normalizeResetEmail(r.email),
+        };
+      }
+    }
+  }
+  return null;
 }
 
-export function buildOtpFirestoreRecord({
-  email,
-  otp,
-  recentTimestamps = [],
-  nowMs = Date.now(),
-}) {
-  const ts = Number(nowMs);
-  const normalizedEmail = normalizeResetEmail(email);
-  return {
-    email: normalizedEmail,
-    otp: String(otp),
-    otpCreatedAt: ts,
-    otpExpiresAt: ts + OTP_TTL_MS,
-    otpAttempts: 0,
-    otpTimestamps: [...recentTimestamps, ts],
-  };
-}
+/**
+ * Evaluates and computes the next otp_limits/{sanitizedEmail} record for today (YYYY-MM-DD).
+ * Max 5 OTPs per day per Gmail.
+ */
+export function evaluateDailyOtpLimit(existingLimitDoc, todayStr) {
+  const rec =
+    existingLimitDoc && typeof existingLimitDoc === "object"
+      ? existingLimitDoc
+      : null;
+  const sameDay = Boolean(rec && String(rec.date || "").trim() === todayStr);
+  const currentCount = sameDay ? Math.max(0, Number(rec.count || 0)) : 0;
 
-export function verifyOtpSubmission(passwordResetRecord, enteredOtp, nowMs = Date.now()) {
-  const rec = passwordResetRecord && typeof passwordResetRecord === "object" ? passwordResetRecord : null;
-  const cleanEntered = String(enteredOtp ?? "").replace(/\s+/g, "").trim();
-
-  if (!/^\d{6}$/.test(cleanEntered)) {
-    return { valid: false, code: "INVALID_FORMAT", error: "Please enter the 6-digit OTP sent to your email." };
-  }
-  if (!rec || !rec.otp) {
-    return { valid: false, code: "NO_OTP", error: "No active OTP found. Please request a new OTP." };
-  }
-
-  const attempts = Number(rec.otpAttempts || 0);
-  if (attempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+  if (sameDay && currentCount >= MAX_OTPS_PER_DAY) {
     return {
-      valid: false,
-      code: "TOO_MANY_ATTEMPTS",
-      error: "Too many incorrect OTP attempts. Please request a new OTP.",
+      allowed: false,
+      currentCount,
+      nextCount: currentCount,
+      remainingAfter: 0,
+      nextRecord: { date: todayStr, count: currentCount },
+      error: FORGOT_PASSWORD_MESSAGES.DAILY_LIMIT_REACHED,
     };
   }
 
-  const expiresAt = Number(rec.otpExpiresAt || 0);
+  const nextCount = sameDay ? currentCount + 1 : 1;
+  return {
+    allowed: true,
+    currentCount,
+    nextCount,
+    remainingAfter: Math.max(0, MAX_OTPS_PER_DAY - nextCount),
+    nextRecord: { date: todayStr, count: nextCount },
+    error: "",
+  };
+}
+
+/**
+ * Builds the document stored in Firestore collection 'password_otps'.
+ */
+export function buildPasswordOtpRecord({
+  otp,
+  collectionName,
+  docId,
+  nowMs = Date.now(),
+}) {
+  const ts = Number(nowMs);
+  return {
+    otp: String(otp).trim(),
+    expiresAt: ts + OTP_TTL_MS,
+    collectionName: String(collectionName || "").trim(),
+    docId: String(docId || "").trim(),
+  };
+}
+
+/**
+ * Verifies an entered 6-digit OTP against the Firestore 'password_otps' document.
+ */
+export function verifyPasswordOtpRecord(otpRecord, enteredOtp, nowMs = Date.now()) {
+  const rec = otpRecord && typeof otpRecord === "object" ? otpRecord : null;
+  const cleanEntered = String(enteredOtp ?? "").replace(/\s+/g, "").trim();
+
+  if (!/^\d{6}$/.test(cleanEntered)) {
+    return {
+      valid: false,
+      code: "INVALID_FORMAT",
+      error: "Please enter the 6-digit OTP sent to your Gmail.",
+    };
+  }
+  if (!rec || !rec.otp) {
+    return {
+      valid: false,
+      code: "NO_OTP",
+      error: FORGOT_PASSWORD_MESSAGES.OTP_MISSING,
+    };
+  }
+
+  const expiresAt = Number(rec.expiresAt || 0);
   if (!expiresAt || Number(nowMs) > expiresAt) {
     return {
       valid: false,
       code: "EXPIRED",
-      error: "This OTP has expired (valid for 5 minutes). Please request a new OTP.",
+      error: FORGOT_PASSWORD_MESSAGES.OTP_EXPIRED,
     };
   }
 
   const stored = String(rec.otp).trim();
-  // Constant-length comparison
   let diff = stored.length ^ cleanEntered.length;
   for (let i = 0; i < Math.max(stored.length, cleanEntered.length); i++) {
     diff |= (stored.charCodeAt(i) || 0) ^ (cleanEntered.charCodeAt(i) || 0);
   }
   if (diff !== 0) {
-    const nextAttempts = attempts + 1;
     return {
       valid: false,
       code: "MISMATCH",
-      nextAttempts,
-      lockedOut: nextAttempts >= MAX_OTP_VERIFY_ATTEMPTS,
-      error:
-        nextAttempts >= MAX_OTP_VERIFY_ATTEMPTS
-          ? "Too many incorrect OTP attempts. Please request a new OTP."
-          : "Incorrect OTP. Please check your email and try again.",
+      error: FORGOT_PASSWORD_MESSAGES.OTP_INVALID,
     };
   }
 
-  return { valid: true, code: "OK" };
-}
-
-export function buildResetTokenFirestoreRecord({
-  email,
-  token,
-  existingOtpTimestamps = [],
-  nowMs = Date.now(),
-}) {
-  const ts = Number(nowMs);
-  const { recentTimestamps } = evaluateOtpRateLimit(existingOtpTimestamps, ts);
   return {
-    email: normalizeResetEmail(email),
-    otp: "",
-    otpExpiresAt: 0,
-    otpAttempts: 0,
-    otpTimestamps: recentTimestamps,
-    resetToken: String(token),
-    resetTokenCreatedAt: ts,
-    resetTokenExpiresAt: ts + RESET_TOKEN_TTL_MS,
-    resetTokenUsed: false,
+    valid: true,
+    code: "OK",
+    collectionName: String(rec.collectionName || "").trim(),
+    docId: String(rec.docId || "").trim(),
   };
 }
 
-export function buildSite5ResetLink(baseUrl, email, token) {
+/**
+ * Builds the document stored under Firestore collection 'reset_tokens/{token}'.
+ */
+export function buildResetTokenRecord({
+  collectionName,
+  docId,
+  nowMs = Date.now(),
+}) {
+  const ts = Number(nowMs);
+  return {
+    collectionName: String(collectionName || "").trim(),
+    docId: String(docId || "").trim(),
+    expiresAt: ts + RESET_TOKEN_TTL_MS,
+  };
+}
+
+/**
+ * Builds the reset link: https://voxiodev.github.io/KirayaHub-Forget-Password/?token=<generated_token>
+ */
+export function buildSite5ResetLink(baseUrl, token) {
   const cleanBase = String(baseUrl || "").trim().replace(/[?#].*$/, "");
   const normalizedBase = cleanBase.endsWith("/") ? cleanBase : `${cleanBase}/`;
-  const params = new URLSearchParams({
+  const cleanToken = encodeURIComponent(String(token || "").trim());
+  return `${normalizedBase}?token=${cleanToken}`;
+}
+
+export function buildAppsScriptOtpPayload(email, otp) {
+  return {
+    type: "otp",
     email: normalizeResetEmail(email),
-    token: String(token || "").trim(),
-  });
-  return `${normalizedBase}?${params.toString()}`;
+    otp: String(otp).trim(),
+  };
 }
 
-export function verifyResetTokenRecord(passwordResetRecord, email, token, nowMs = Date.now()) {
-  const rec = passwordResetRecord && typeof passwordResetRecord === "object" ? passwordResetRecord : null;
-  const cleanEmail = normalizeResetEmail(email);
-  const cleanToken = String(token ?? "").trim();
-
-  if (!cleanEmail || !cleanToken) {
-    return { valid: false, code: "MISSING_PARAMS", error: "Invalid password reset link." };
-  }
-  if (!rec || !rec.resetToken || rec.resetTokenUsed === true) {
-    return { valid: false, code: "INVALID_OR_USED", error: "Link Expired" };
-  }
-  if (rec.email && normalizeResetEmail(rec.email) !== cleanEmail) {
-    return { valid: false, code: "EMAIL_MISMATCH", error: "Link Expired" };
-  }
-
-  const storedToken = String(rec.resetToken).trim();
-  let diff = storedToken.length ^ cleanToken.length;
-  for (let i = 0; i < Math.max(storedToken.length, cleanToken.length); i++) {
-    diff |= (storedToken.charCodeAt(i) || 0) ^ (cleanToken.charCodeAt(i) || 0);
-  }
-  if (diff !== 0) {
-    return { valid: false, code: "TOKEN_MISMATCH", error: "Link Expired" };
-  }
-
-  const expiresAt = Number(rec.resetTokenExpiresAt || 0);
-  if (!expiresAt || Number(nowMs) > expiresAt) {
-    return { valid: false, code: "EXPIRED", error: "Link Expired" };
-  }
-
-  return { valid: true, code: "OK", expiresAt };
-}
-
-export function findRenterRecordByEmail(records, rawEmail) {
-  const target = normalizeResetEmail(rawEmail);
-  if (!target || !Array.isArray(records)) return null;
-  const matches = records.filter(
-    (r) => r && normalizeResetEmail(r.email) === target
-  );
-  if (!matches.length) return null;
-  const activeRenter = matches.find((r) => {
-    const role = String(r.role ?? "").trim().toLowerCase();
-    const st = String(r.status ?? "active").trim().toLowerCase();
-    return (
-      role === "renter" &&
-      r.isBlocked !== true &&
-      r.blocked !== true &&
-      !["blocked", "inactive", "suspended", "deleted", "disabled", "revoked"].includes(st)
-    );
-  });
-  return activeRenter || matches[0];
+export function buildAppsScriptLinkPayload(email, link) {
+  return {
+    type: "link",
+    email: normalizeResetEmail(email),
+    link: String(link).trim(),
+  };
 }

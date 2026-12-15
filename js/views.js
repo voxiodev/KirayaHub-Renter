@@ -60,9 +60,9 @@ export function renderForgotPasswordPanelHtml() {
           <p class="text-[12.5px] font-bold text-slate-900">Reset Password via Email OTP</p>
           <p class="text-[11px] text-slate-600 mt-0.5">${
             showSent
-              ? "Reset link emailed (valid for 15 minutes)."
+              ? "Reset link emailed to your Gmail (valid for 15 minutes)."
               : showOtpBox
-              ? "Enter the 6-digit OTP sent to your email (valid for 5 minutes)."
+              ? "Enter the 6-digit OTP sent to your Gmail (valid for 5 minutes)."
               : "Enter your registered email to receive a 6-digit OTP."
           }</p>
         </div>
@@ -151,7 +151,7 @@ export function renderForgotPasswordPanelHtml() {
                 <span>${
                   Number(fp.remainingToday || 0) > 0
                     ? `${fp.remainingToday} OTP request${fp.remainingToday === 1 ? "" : "s"} left today`
-                    : "Daily OTP limit reached for this email"
+                    : "Daily limit of 5 OTPs reached for this Gmail. Try again tomorrow."
                 }</span>
                 ${
                   Number(fp.remainingToday || 0) > 0

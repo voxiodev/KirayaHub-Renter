@@ -39,6 +39,9 @@ export const COLLECTIONS = {
   CHAT_ROOMS: "private_chat_rooms",
   MAINTENANCE: "maintenanceTickets",
   SESSIONS: "renter_sessions",
+  OTP_LIMITS: "otp_limits",
+  PASSWORD_OTPS: "password_otps",
+  RESET_TOKENS: "reset_tokens",
 };
 
 export const STORAGE_KEYS = {

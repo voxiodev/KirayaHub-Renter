@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -30,6 +31,7 @@ import {
 } from "./utils.js";
 import {
   callAppsScript,
+  sendAppsScriptNoCors,
   uploadImageToDrive,
 } from "./api-drive.js";
 import {
@@ -74,16 +76,21 @@ import {
 } from "./views.js";
 import { matchLoginAccount } from "./login-helpers.js";
 import {
+  FORGOT_PASSWORD_MESSAGES,
   normalizeResetEmail,
   isValidResetEmail,
+  sanitizeEmailForDocId,
+  getTodayDateKey,
   generateSixDigitOtp,
   generateResetToken,
-  evaluateOtpRateLimit,
-  buildOtpFirestoreRecord,
-  verifyOtpSubmission,
-  buildResetTokenFirestoreRecord,
+  findAccountByEmail,
+  evaluateDailyOtpLimit,
+  buildPasswordOtpRecord,
+  verifyPasswordOtpRecord,
+  buildResetTokenRecord,
   buildSite5ResetLink,
-  findRenterRecordByEmail,
+  buildAppsScriptOtpPayload,
+  buildAppsScriptLinkPayload,
 } from "./forgot-password-helpers.js";
 import {
   toggleCategoryTagSelection,
@@ -354,7 +361,7 @@ export function bindEvents() {
     fp.success = "";
 
     if (!isValidResetEmail(cleanEmail)) {
-      fp.error = "Please enter a valid registered email address.";
+      fp.error = "Please enter a valid email address.";
       syncForgotPassSlot();
       return;
     }
@@ -364,91 +371,63 @@ export function bindEvents() {
 
     try {
       const all = [];
-      for (const col of [COLLECTIONS.PRIMARY_USERS, COLLECTIONS.FALLBACK_USERS]) {
+      for (const col of [COLLECTIONS.FALLBACK_USERS, COLLECTIONS.PRIMARY_USERS]) {
         try {
           const snap = await getDocs(collection(db, col));
-          snap.forEach((d) => all.push({ docId: d.id, collection: col, ...d.data() }));
+          snap.forEach((d) => all.push({ docId: d.id, collectionName: col, ...d.data() }));
         } catch (_) {}
       }
 
-      const matched = findRenterRecordByEmail(all, cleanEmail);
+      const matched = findAccountByEmail(all, cleanEmail);
       if (!matched) {
         fp.busy = false;
-        fp.error = "No Renter account found with this email address.";
-        syncForgotPassSlot();
-        return;
-      }
-      if (!isRenterRole(matched.role)) {
-        fp.busy = false;
-        fp.error = ACCESS_DENIED_MSG;
-        syncForgotPassSlot();
-        return;
-      }
-      if (normalizeAccountStatus(matched) === "blocked" || isBlockedUser(matched)) {
-        fp.busy = false;
-        fp.error = SESSION_REVOCATION_MESSAGES.BLOCKED;
+        fp.error = FORGOT_PASSWORD_MESSAGES.EMAIL_NOT_FOUND;
         syncForgotPassSlot();
         return;
       }
 
       const nowMs = Date.now();
-      const rate = evaluateOtpRateLimit(matched.passwordReset?.otpTimestamps, nowMs);
-      if (!rate.allowed) {
+      const todayStr = getTodayDateKey(nowMs);
+      const emailKey = sanitizeEmailForDocId(cleanEmail);
+      const limitRef = doc(db, COLLECTIONS.OTP_LIMITS, emailKey);
+      const limitSnap = await getDoc(limitRef);
+      const limitEval = evaluateDailyOtpLimit(
+        limitSnap.exists() ? limitSnap.data() : null,
+        todayStr
+      );
+
+      if (!limitEval.allowed) {
         fp.busy = false;
         fp.remainingToday = 0;
-        fp.error = "Maximum 5 OTP requests allowed per 24 hours for this email. Please try again later.";
+        fp.error = limitEval.error;
         showToast(fp.error, "error", { title: "Daily OTP Limit Reached" });
         syncForgotPassSlot();
         return;
       }
 
-      // Email verified in Firebase: immediately lock/disable email input field
-      fp.email = cleanEmail;
-      fp.emailLocked = true;
-      fp.docId = matched.docId;
-      fp.collection = matched.collection;
-      fp.renterName = String(matched.name || matched.username || "Renter").trim();
-      const liveEmailInput = document.getElementById("fp-email");
-      if (liveEmailInput) {
-        liveEmailInput.value = cleanEmail;
-        liveEmailInput.disabled = true;
-      }
-
       const otp = generateSixDigitOtp();
-      const otpRecord = buildOtpFirestoreRecord({
-        email: cleanEmail,
+      const otpRecord = buildPasswordOtpRecord({
         otp,
-        recentTimestamps: rate.recentTimestamps,
+        collectionName: matched.collectionName,
+        docId: matched.docId,
         nowMs,
       });
 
-      // Preserve any existing resetToken fields cleanly while updating OTP + 24h counter in Firebase
-      await updateDoc(doc(db, matched.collection, matched.docId), {
-        passwordReset: {
-          ...(matched.passwordReset && typeof matched.passwordReset === "object"
-            ? matched.passwordReset
-            : {}),
-          ...otpRecord,
-        },
-      });
+      await setDoc(doc(db, COLLECTIONS.PASSWORD_OTPS, emailKey), otpRecord);
+      await setDoc(limitRef, limitEval.nextRecord);
+      await sendAppsScriptNoCors(buildAppsScriptOtpPayload(cleanEmail, otp));
 
-      const mailRes = await callAppsScript("send_password_reset_otp", {
-        email: cleanEmail,
-        otp,
-        renterName: fp.renterName,
-        expiresInMinutes: 5,
-      });
-
-      if (mailRes?.ok === false) {
-        throw new Error(sanitizeUserFacingMessage(mailRes.error, "Could not send OTP email. Please try again."));
-      }
-
+      fp.email = cleanEmail;
+      fp.emailLocked = true;
+      fp.docId = matched.docId;
+      fp.collection = matched.collectionName;
+      fp.renterName = String(matched.name || matched.username || "").trim();
       fp.step = "otp";
       fp.otp = "";
       fp.busy = false;
-      fp.remainingToday = Math.max(0, rate.remaining - 1);
-      fp.success = `A 6-digit OTP has been sent to ${cleanEmail}. Valid for 5 minutes.`;
-      showToast("6-digit OTP sent to your email.", "success", { title: "OTP Sent" });
+      fp.remainingToday = limitEval.remainingAfter;
+      fp.success = FORGOT_PASSWORD_MESSAGES.OTP_SENT;
+      showToast(FORGOT_PASSWORD_MESSAGES.OTP_SENT, "success", { title: "OTP Sent" });
       syncForgotPassSlot();
       document.getElementById("fp-otp")?.focus();
     } catch (err) {
@@ -461,7 +440,7 @@ export function bindEvents() {
 
   const handleVerifyResetOtp = async () => {
     const fp = state.forgotPass;
-    if (!fp || fp.busy || !fp.docId || !fp.collection) return;
+    if (!fp || fp.busy || !fp.email) return;
     const otpEl = document.getElementById("fp-otp");
     const enteredOtp = String(otpEl?.value || fp.otp || "").replace(/\s+/g, "").trim();
     fp.otp = enteredOtp;
@@ -469,7 +448,7 @@ export function bindEvents() {
     fp.success = "";
 
     if (!/^\d{6}$/.test(enteredOtp)) {
-      fp.error = "Please enter the 6-digit OTP sent to your email.";
+      fp.error = "Please enter the 6-digit OTP sent to your Gmail.";
       syncForgotPassSlot();
       return;
     }
@@ -478,31 +457,18 @@ export function bindEvents() {
     syncForgotPassSlot();
 
     try {
-      const userRef = doc(db, fp.collection, fp.docId);
-      const snap = await getDoc(userRef);
-      if (!snap.exists()) {
-        fp.busy = false;
-        fp.error = "Account not found. Please contact your Property Admin.";
-        syncForgotPassSlot();
-        return;
-      }
-
-      const liveData = snap.data() || {};
+      const cleanEmail = normalizeResetEmail(fp.email);
+      const emailKey = sanitizeEmailForDocId(cleanEmail);
+      const otpRef = doc(db, COLLECTIONS.PASSWORD_OTPS, emailKey);
+      const otpSnap = await getDoc(otpRef);
       const nowMs = Date.now();
-      const verdict = verifyOtpSubmission(liveData.passwordReset, enteredOtp, nowMs);
+      const verdict = verifyPasswordOtpRecord(
+        otpSnap.exists() ? otpSnap.data() : null,
+        enteredOtp,
+        nowMs
+      );
 
       if (!verdict.valid) {
-        if (verdict.code === "MISMATCH") {
-          const patch = {
-            ...(liveData.passwordReset || {}),
-            otpAttempts: verdict.nextAttempts,
-          };
-          if (verdict.lockedOut) {
-            patch.otp = "";
-            patch.otpExpiresAt = 0;
-          }
-          await updateDoc(userRef, { passwordReset: patch }).catch(() => {});
-        }
         fp.busy = false;
         fp.error = verdict.error;
         showToast(verdict.error, "error", { title: "OTP Verification Failed" });
@@ -510,37 +476,28 @@ export function bindEvents() {
         return;
       }
 
-      // OTP verified within 5 minutes -> generate 15-minute reset token, save in Firebase & email Site 5 link
+      await deleteDoc(otpRef);
+
+      const collectionName = verdict.collectionName || fp.collection;
+      const docId = verdict.docId || fp.docId;
       const resetToken = generateResetToken();
-      const tokenRecord = buildResetTokenFirestoreRecord({
-        email: fp.email,
-        token: resetToken,
-        existingOtpTimestamps: liveData.passwordReset?.otpTimestamps,
+      const tokenRecord = buildResetTokenRecord({
+        collectionName,
+        docId,
         nowMs,
       });
 
-      await updateDoc(userRef, { passwordReset: tokenRecord });
+      await setDoc(doc(db, COLLECTIONS.RESET_TOKENS, resetToken), tokenRecord);
 
-      const resetLink = buildSite5ResetLink(SITE_5_RESET_URL, fp.email, resetToken);
-      const linkRes = await callAppsScript("send_password_reset_link", {
-        email: fp.email,
-        resetLink,
-        renterName: fp.renterName || String(liveData.name || "Renter"),
-        expiresInMinutes: 15,
-      });
-
-      if (linkRes?.ok === false) {
-        throw new Error(
-          sanitizeUserFacingMessage(linkRes.error, "OTP verified, but reset link email could not be sent.")
-        );
-      }
+      const resetLink = buildSite5ResetLink(SITE_5_RESET_URL, resetToken);
+      await sendAppsScriptNoCors(buildAppsScriptLinkPayload(cleanEmail, resetLink));
 
       fp.step = "sent";
       fp.otp = "";
       fp.busy = false;
       fp.error = "";
-      fp.success = `OTP verified! A password reset link (valid for 15 minutes) has been sent to ${fp.email}.`;
-      showToast("Password reset link sent to your Gmail.", "success", { title: "Reset Link Sent" });
+      fp.success = FORGOT_PASSWORD_MESSAGES.LINK_SENT;
+      showToast(FORGOT_PASSWORD_MESSAGES.LINK_SENT, "success", { title: "Reset Link Sent" });
       syncForgotPassSlot();
     } catch (err) {
       fp.busy = false;

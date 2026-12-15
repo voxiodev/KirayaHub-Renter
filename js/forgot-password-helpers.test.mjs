@@ -3,16 +3,22 @@ import assert from "node:assert/strict";
 import {
   OTP_TTL_MS,
   RESET_TOKEN_TTL_MS,
-  OTP_RATE_WINDOW_MS,
+  MAX_OTPS_PER_DAY,
+  FORGOT_PASSWORD_MESSAGES,
+  normalizeResetEmail,
+  isValidResetEmail,
+  sanitizeEmailForDocId,
+  getTodayDateKey,
   generateSixDigitOtp,
   generateResetToken,
-  evaluateOtpRateLimit,
-  buildOtpFirestoreRecord,
-  verifyOtpSubmission,
-  buildResetTokenFirestoreRecord,
+  findAccountByEmail,
+  evaluateDailyOtpLimit,
+  buildPasswordOtpRecord,
+  verifyPasswordOtpRecord,
+  buildResetTokenRecord,
   buildSite5ResetLink,
-  verifyResetTokenRecord,
-  findRenterRecordByEmail,
+  buildAppsScriptOtpPayload,
+  buildAppsScriptLinkPayload,
 } from "./forgot-password-helpers.js";
 
 test("generates 6-digit numeric OTP and 64-char unique reset tokens", () => {
@@ -27,108 +33,137 @@ test("generates 6-digit numeric OTP and 64-char unique reset tokens", () => {
   assert.notEqual(t1, t2);
 });
 
-test("enforces strict max 5 OTPs per email within rolling 24 hours", () => {
-  const now = 1_800_000_000_000;
-  const timestamps = [
-    now - 10_000,
-    now - 20_000,
-    now - 30_000,
-    now - 40_000,
-  ];
-  const fifth = evaluateOtpRateLimit(timestamps, now);
-  assert.equal(fifth.allowed, true);
-  assert.equal(fifth.remaining, 1);
-
-  const sixth = evaluateOtpRateLimit([...timestamps, now - 5_000], now);
-  assert.equal(sixth.allowed, false);
-  assert.equal(sixth.remaining, 0);
-  assert.equal(sixth.nextAvailableAtMs, now - 40_000 + OTP_RATE_WINDOW_MS);
-
-  // Timestamps older than 24h expire out of the window
-  const expiredWindow = evaluateOtpRateLimit(
-    [now - OTP_RATE_WINDOW_MS - 1000, ...timestamps],
-    now
-  );
-  assert.equal(expiredWindow.allowed, true);
-  assert.equal(expiredWindow.count, 4);
-  assert.equal(expiredWindow.remaining, 1);
+test("sanitizes email cleanly for Firestore document IDs and validates format", () => {
+  assert.equal(normalizeResetEmail("  AbhiS21104@Gmail.COM "), "abhis21104@gmail.com");
+  assert.equal(isValidResetEmail("abhis21104@gmail.com"), true);
+  assert.equal(isValidResetEmail("not-an-email"), false);
+  assert.equal(sanitizeEmailForDocId("  John.Doe@Gmail.com "), "john_doe@gmail_com");
+  assert.equal(sanitizeEmailForDocId("a/b.c$d[e]@gmail.com").includes("/"), false);
 });
 
-test("verifies OTP within 5-minute window and rejects expired, mismatched, or brute-forced OTPs", () => {
+test("finds matching account case-insensitively across both users and admins collections", () => {
+  const records = [
+    { collectionName: "users", docId: "u1", email: "Renter.One@Gmail.com", password: "pw1" },
+    { collectionName: "admins", docId: "a1", email: "Admin.Two@Gmail.com", password: "pw2" },
+  ];
+
+  const userMatch = findAccountByEmail(records, "renter.one@gmail.com");
+  assert.equal(userMatch?.collectionName, "users");
+  assert.equal(userMatch?.docId, "u1");
+
+  const adminMatch = findAccountByEmail(records, "ADMIN.TWO@GMAIL.COM");
+  assert.equal(adminMatch?.collectionName, "admins");
+  assert.equal(adminMatch?.docId, "a1");
+
+  assert.equal(findAccountByEmail(records, "unknown@gmail.com"), null);
+});
+
+test("enforces daily limit of 5 OTPs per Gmail keyed by YYYY-MM-DD and resets on a new date", () => {
+  const today = "2026-12-15";
+  const yesterday = "2026-12-14";
+
+  // First request ever
+  const first = evaluateDailyOtpLimit(null, today);
+  assert.equal(first.allowed, true);
+  assert.deepEqual(first.nextRecord, { date: today, count: 1 });
+  assert.equal(first.remainingAfter, 4);
+
+  // 5th request today is still allowed
+  const fifth = evaluateDailyOtpLimit({ date: today, count: 4 }, today);
+  assert.equal(fifth.allowed, true);
+  assert.deepEqual(fifth.nextRecord, { date: today, count: MAX_OTPS_PER_DAY });
+  assert.equal(fifth.remainingAfter, 0);
+
+  // 6th request today is blocked with exact error message
+  const sixth = evaluateDailyOtpLimit({ date: today, count: 5 }, today);
+  assert.equal(sixth.allowed, false);
+  assert.equal(sixth.error, FORGOT_PASSWORD_MESSAGES.DAILY_LIMIT_REACHED);
+  assert.equal(
+    sixth.error,
+    "Daily limit of 5 OTPs reached for this Gmail. Try again tomorrow."
+  );
+
+  // New day resets count to 1
+  const nextDay = evaluateDailyOtpLimit({ date: yesterday, count: 5 }, today);
+  assert.equal(nextDay.allowed, true);
+  assert.deepEqual(nextDay.nextRecord, { date: today, count: 1 });
+  assert.equal(nextDay.remainingAfter, 4);
+
+  // getTodayDateKey returns YYYY-MM-DD
+  assert.match(getTodayDateKey(Date.UTC(2026, 11, 15, 10, 0, 0)), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("builds password_otps record with 5-minute expiry and verifies valid, expired, and mismatched OTPs", () => {
   const now = 1_800_000_000_000;
-  const rec = buildOtpFirestoreRecord({
-    email: "Renter@Example.com",
+  const otpDoc = buildPasswordOtpRecord({
     otp: "482910",
-    recentTimestamps: [],
+    collectionName: "admins",
+    docId: "admin_42",
     nowMs: now,
   });
-  assert.equal(rec.otpExpiresAt, now + OTP_TTL_MS);
 
-  // Valid right at 5-minute boundary
-  assert.equal(verifyOtpSubmission(rec, "482910", now + OTP_TTL_MS).valid, true);
+  assert.deepEqual(otpDoc, {
+    otp: "482910",
+    expiresAt: now + OTP_TTL_MS,
+    collectionName: "admins",
+    docId: "admin_42",
+  });
+
+  // Valid at exact 5-minute boundary
+  const ok = verifyPasswordOtpRecord(otpDoc, "482910", now + OTP_TTL_MS);
+  assert.equal(ok.valid, true);
+  assert.equal(ok.collectionName, "admins");
+  assert.equal(ok.docId, "admin_42");
 
   // Expired 1ms past 5 minutes
-  const expired = verifyOtpSubmission(rec, "482910", now + OTP_TTL_MS + 1);
+  const expired = verifyPasswordOtpRecord(otpDoc, "482910", now + OTP_TTL_MS + 1);
   assert.equal(expired.valid, false);
   assert.equal(expired.code, "EXPIRED");
 
-  // Mismatch increments attempt count
-  const wrong = verifyOtpSubmission(rec, "000000", now + 1000);
+  // Wrong OTP
+  const wrong = verifyPasswordOtpRecord(otpDoc, "111111", now + 1000);
   assert.equal(wrong.valid, false);
   assert.equal(wrong.code, "MISMATCH");
-  assert.equal(wrong.nextAttempts, 1);
 
-  // 5th failed attempt locks out the OTP
-  const locked = verifyOtpSubmission({ ...rec, otpAttempts: 4 }, "000000", now + 1000);
-  assert.equal(locked.valid, false);
-  assert.equal(locked.lockedOut, true);
+  // Missing OTP doc
+  const missing = verifyPasswordOtpRecord(null, "482910", now + 1000);
+  assert.equal(missing.valid, false);
+  assert.equal(missing.code, "NO_OTP");
 });
 
-test("builds 15-minute reset token record, Site 5 URL, and validates expiry cleanly", () => {
+test("builds reset_tokens record with 15-minute expiry, token-only reset link, and Apps Script payloads", () => {
   const now = 1_800_000_000_000;
   const token = generateResetToken();
-  const tokenRec = buildResetTokenFirestoreRecord({
-    email: "Tenant@Gmail.com",
-    token,
-    existingOtpTimestamps: [now - 60_000],
+
+  const tokenDoc = buildResetTokenRecord({
+    collectionName: "users",
+    docId: "user_99",
     nowMs: now,
   });
-
-  assert.equal(tokenRec.otp, "");
-  assert.equal(tokenRec.resetTokenExpiresAt, now + RESET_TOKEN_TTL_MS);
-  assert.equal(tokenRec.otpTimestamps.length, 1);
+  assert.deepEqual(tokenDoc, {
+    collectionName: "users",
+    docId: "user_99",
+    expiresAt: now + RESET_TOKEN_TTL_MS,
+  });
 
   const link = buildSite5ResetLink(
     "https://voxiodev.github.io/KirayaHub-Forget-Password/",
-    "Tenant@Gmail.com",
     token
   );
   assert.equal(
     link,
-    `https://voxiodev.github.io/KirayaHub-Forget-Password/?email=tenant%40gmail.com&token=${token}`
+    `https://voxiodev.github.io/KirayaHub-Forget-Password/?token=${token}`
   );
 
-  // Valid at 15 minutes
-  assert.equal(
-    verifyResetTokenRecord(tokenRec, "tenant@gmail.com", token, now + RESET_TOKEN_TTL_MS).valid,
-    true
-  );
+  assert.deepEqual(buildAppsScriptOtpPayload("Test@Gmail.com", "123456"), {
+    type: "otp",
+    email: "test@gmail.com",
+    otp: "123456",
+  });
 
-  // Expired 1ms after 15 minutes
-  const exp = verifyResetTokenRecord(tokenRec, "tenant@gmail.com", token, now + RESET_TOKEN_TTL_MS + 1);
-  assert.equal(exp.valid, false);
-  assert.equal(exp.error, "Link Expired");
-
-  // Rejected if already used
-  const used = verifyResetTokenRecord({ ...tokenRec, resetTokenUsed: true }, "tenant@gmail.com", token, now + 5000);
-  assert.equal(used.valid, false);
-  assert.equal(used.error, "Link Expired");
-});
-
-test("findRenterRecordByEmail prefers active renter record when matching email", () => {
-  const records = [
-    { docId: "adm", role: "admin", email: "user@example.com", status: "active" },
-    { docId: "rnt", role: "renter", email: "USER@example.com", status: "active", isBlocked: false },
-  ];
-  assert.equal(findRenterRecordByEmail(records, "user@example.com")?.docId, "rnt");
+  assert.deepEqual(buildAppsScriptLinkPayload("Test@Gmail.com", link), {
+    type: "link",
+    email: "test@gmail.com",
+    link,
+  });
 });
