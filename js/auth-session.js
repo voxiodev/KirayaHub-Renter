@@ -318,6 +318,16 @@ export function forceLogout(reason = "", options = {}) {
   state.passwordFeedback = { error: "", success: "", busy: false };
   state.profileAction = "";
   state.profileFeedback = { error: "", success: "", busy: false };
+  state.profileDetailsDraft = null;
+  state.emailChangeOtp = {
+    pending: false,
+    targetEmail: "",
+    pendingName: "",
+    pendingMobile: "",
+    otp: "",
+    busy: false,
+    remainingToday: 5,
+  };
   state.profileMenuOpen = false;
   state.profileModalOpen = false;
   state.qrOpen = false;

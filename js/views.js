@@ -834,6 +834,7 @@ export function renderActiveTab() {
     const displayName = s.name || f.renterName || "Renter";
     const displayHandle = s.username || s.uniqueId;
     const displayEmail = s.email || "Not set";
+    const displayPhone = s.phone || s.mobile || f.phone || f.renterPhone || "";
     const initials = getInitials(displayName);
     const act = state.profileAction;
     const fb = act === "password" ? state.passwordFeedback : state.profileFeedback;
@@ -845,7 +846,7 @@ export function renderActiveTab() {
     const settingRows = [
       { key: "name", label: "Change Name", val: displayName, iconBg: "bg-blue-50 text-blue-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>` },
       { key: "username", label: "Change Username", val: `@${displayHandle}`, iconBg: "bg-purple-50 text-purple-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>` },
-      { key: "email", label: "Change Email", val: displayEmail, iconBg: "bg-cyan-50 text-cyan-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>` },
+      { key: "email", label: "Change Personal Details", val: displayPhone ? `${displayName} · ${displayPhone} · ${displayEmail}` : `${displayName} · ${displayEmail}`, iconBg: "bg-cyan-50 text-cyan-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>` },
       { key: "password", label: "Change Password", val: "••••••••", iconBg: "bg-amber-50 text-amber-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>` },
       { key: "theme", label: "Change Theme", val: state.theme === "dark" ? "Dark Mode" : state.theme === "system" ? "System" : "White Mode", iconBg: "bg-teal-50 text-[#0F4C4C]", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>` },
     ];
@@ -868,11 +869,53 @@ export function renderActiveTab() {
         </form>
       `;
     } else if (act === "email") {
+      const draft = state.profileDetailsDraft || {
+        displayName,
+        mobile: displayPhone,
+        email: s.email || "",
+      };
+      const otpState = state.emailChangeOtp || {};
+      const isBusy = Boolean(state.profileFeedback.busy || otpState.busy);
       activeFormHtml = `
         <form id="mp-email-form" class="mt-4 rounded-xl border border-slate-200 bg-[#F3F6F8] p-4 space-y-3">
-          <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Email</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
-          <input id="mp-email-input" type="email" required value="${esc(s.email || "")}" placeholder="name@example.com" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
-          <button type="submit" ${state.profileFeedback.busy ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer">${state.profileFeedback.busy ? "Saving..." : "Save Email"}</button>
+          <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Personal Details</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
+          <div>
+            <label for="mp-details-name-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1">Display Name</label>
+            <input id="mp-details-name-input" type="text" required value="${esc(draft.displayName ?? displayName)}" ${isBusy ? "disabled" : ""} placeholder="Enter display name" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
+          </div>
+          <div>
+            <label for="mp-details-mobile-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1">Mobile No.</label>
+            <input id="mp-details-mobile-input" type="tel" value="${esc(draft.mobile ?? displayPhone)}" ${isBusy ? "disabled" : ""} placeholder="Enter mobile number" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
+          </div>
+          <label for="mp-email-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1">Email ID <span class="font-normal normal-case text-slate-500">(OTP required only when changed)</span></label>
+          <input id="mp-email-input" type="email" required value="${esc(draft.email ?? (s.email || ""))}" ${isBusy ? "disabled" : ""} placeholder="name@example.com" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="submit" id="mp-save-details-btn" ${isBusy ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer">${isBusy ? "Saving..." : "Save Details"}</button>
+          </div>
+          ${
+            otpState.pending
+              ? `
+            <div id="mp-email-otp-section" class="mt-2 rounded-xl border border-teal-200 bg-teal-50/75 p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-semibold text-slate-800">Verify New Email ID</p>
+                <span class="text-[11px] text-slate-500">Valid for 5 min</span>
+              </div>
+              <p class="text-xs text-slate-600">Enter the 6-digit OTP sent to <span class="font-mono font-semibold text-slate-800">${esc(otpState.targetEmail)}</span>.</p>
+              <div class="flex gap-2">
+                <input id="mp-email-otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${esc(otpState.otp || "")}" ${isBusy ? "disabled" : ""} placeholder="Enter 6-digit OTP" class="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-[0.2em] focus:border-[#0F4C4C] focus:outline-none" />
+                <button type="button" id="mp-verify-email-otp-btn" ${isBusy ? "disabled" : ""} class="shrink-0 rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-4 cursor-pointer whitespace-nowrap">${otpState.busy ? "Verifying..." : "Verify OTP"}</button>
+              </div>
+              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                <span>${Number(otpState.remainingToday || 0) > 0 ? `${otpState.remainingToday} OTP request${otpState.remainingToday === 1 ? "" : "s"} left today` : "Daily limit of 5 OTPs reached for this Gmail."}</span>
+                <div class="flex items-center gap-3">
+                  ${Number(otpState.remainingToday || 0) > 0 ? `<button type="button" id="mp-resend-email-otp-btn" ${isBusy ? "disabled" : ""} class="font-semibold text-[#0F4C4C] hover:underline cursor-pointer">Resend OTP</button>` : ""}
+                  <button type="button" id="mp-cancel-email-otp-btn" ${isBusy ? "disabled" : ""} class="font-semibold text-slate-500 hover:underline cursor-pointer">Cancel</button>
+                </div>
+              </div>
+            </div>
+          `
+              : ""
+          }
         </form>
       `;
     } else if (act === "password") {

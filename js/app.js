@@ -93,6 +93,10 @@ import {
   buildAppsScriptLinkPayload,
 } from "./forgot-password-helpers.js";
 import {
+  decidePersonalDetailsSaveAction,
+  buildPersonalDetailsFirestorePatch,
+} from "./profile-details-helpers.js";
+import {
   toggleCategoryTagSelection,
   validateMaintenanceDraft,
   buildMaintenanceTicketPayload,
@@ -265,6 +269,8 @@ export function bindEvents() {
               uniqueId: uid,
               name: String(matched.name || matched.username || "Renter").trim(),
               email: String(matched.email || "").trim(),
+              phone: String(matched.phone || matched.mobile || "").trim(),
+              mobile: String(matched.mobile || matched.phone || "").trim(),
               role: "renter",
               status: "active",
               sessionId,
@@ -1352,6 +1358,16 @@ export function bindEvents() {
       state.profileAction = nextAction;
       state.profileFeedback = { error: "", success: "", busy: false };
       state.passwordFeedback = { error: "", success: "", busy: false };
+      state.profileDetailsDraft = null;
+      state.emailChangeOtp = {
+        pending: false,
+        targetEmail: "",
+        pendingName: "",
+        pendingMobile: "",
+        otp: "",
+        busy: false,
+        remainingToday: 5,
+      };
       render({ historyMode: nextAction ? "push" : "pop-if-back" });
     })
   );
@@ -1482,44 +1498,312 @@ export function bindEvents() {
 
   const mpEmailForm = document.getElementById("mp-email-form");
   if (mpEmailForm) {
-    mpEmailForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!state.session) return;
-      const newEmail = document.getElementById("mp-email-input").value.trim();
+    const syncDetailsDraft = () => {
+      const nameEl = document.getElementById("mp-details-name-input");
+      const mobileEl = document.getElementById("mp-details-mobile-input");
+      const emailEl = document.getElementById("mp-email-input");
+      state.profileDetailsDraft = {
+        displayName: nameEl ? nameEl.value : "",
+        mobile: mobileEl ? mobileEl.value : "",
+        email: emailEl ? emailEl.value : "",
+      };
+    };
+
+    ["mp-details-name-input", "mp-details-mobile-input", "mp-email-input"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("input", syncDetailsDraft);
+    });
+
+    const sendEmailChangeOtp = async ({ targetEmail, displayName, mobile }) => {
+      const s = state.session;
+      if (!s) return;
+      const nowMs = Date.now();
+      const todayStr = getTodayDateKey(nowMs);
+      const emailKey = sanitizeEmailForDocId(targetEmail);
+      const limitRef = doc(db, COLLECTIONS.OTP_LIMITS, emailKey);
+      const limitSnap = await getDoc(limitRef);
+      const limitEval = evaluateDailyOtpLimit(
+        limitSnap.exists() ? limitSnap.data() : null,
+        todayStr
+      );
+
+      if (!limitEval.allowed) {
+        state.profileFeedback = {
+          error: limitEval.error,
+          success: "",
+          busy: false,
+        };
+        state.emailChangeOtp = {
+          ...state.emailChangeOtp,
+          busy: false,
+          remainingToday: 0,
+        };
+        showToast(limitEval.error, "error", { title: "Daily OTP Limit Reached" });
+        render();
+        return;
+      }
+
+      const otp = generateSixDigitOtp();
+      const otpRecord = buildPasswordOtpRecord({
+        otp,
+        collectionName: s.collection,
+        docId: s.docId,
+        nowMs,
+      });
+
+      await setDoc(doc(db, COLLECTIONS.PASSWORD_OTPS, emailKey), otpRecord);
+      await setDoc(limitRef, limitEval.nextRecord);
+      await sendAppsScriptNoCors(buildAppsScriptOtpPayload(targetEmail, otp));
+
+      state.emailChangeOtp = {
+        pending: true,
+        targetEmail,
+        pendingName: displayName,
+        pendingMobile: mobile,
+        otp: "",
+        busy: false,
+        remainingToday: limitEval.remainingAfter,
+      };
+      state.profileFeedback = {
+        error: "",
+        success: `A 6-digit OTP has been sent to ${targetEmail} (valid for 5 minutes).`,
+        busy: false,
+      };
+      showToast(`6-digit OTP sent to ${targetEmail}.`, "success", { title: "OTP Sent" });
+      render();
+      document.getElementById("mp-email-otp-input")?.focus();
+    };
+
+    const verifyAndSaveEmailOtp = async () => {
+      const s = state.session;
+      const otpState = state.emailChangeOtp;
+      if (!s || !otpState?.pending || otpState.busy) return;
+      const otpEl = document.getElementById("mp-email-otp-input");
+      const enteredOtp = String(otpEl?.value || otpState.otp || "").replace(/\s+/g, "").trim();
+      otpState.otp = enteredOtp;
       state.profileFeedback = { error: "", success: "", busy: false };
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
-        state.profileFeedback.error = "Please enter a valid email address.";
-        showToast(state.profileFeedback.error, "error", { title: "Invalid Email" });
+
+      if (!/^\d{6}$/.test(enteredOtp)) {
+        state.profileFeedback.error = "Please enter the 6-digit OTP sent to your new Email ID.";
+        showToast(state.profileFeedback.error, "error", { title: "Invalid OTP" });
         return render();
       }
-      state.profileFeedback.busy = true;
+
+      otpState.busy = true;
       render();
+
       try {
-        const s = state.session;
-        await updateDoc(doc(db, s.collection, s.docId), {
-          email: newEmail,
-          updatedAtMs: Date.now(),
+        const emailKey = sanitizeEmailForDocId(otpState.targetEmail);
+        const otpRef = doc(db, COLLECTIONS.PASSWORD_OTPS, emailKey);
+        const otpSnap = await getDoc(otpRef);
+        const nowMs = Date.now();
+        const verdict = verifyPasswordOtpRecord(
+          otpSnap.exists() ? otpSnap.data() : null,
+          enteredOtp,
+          nowMs
+        );
+
+        if (!verdict.valid) {
+          otpState.busy = false;
+          state.profileFeedback.error = verdict.error;
+          showToast(verdict.error, "error", { title: "OTP Verification Failed" });
+          return render();
+        }
+
+        await deleteDoc(otpRef);
+
+        const patch = buildPersonalDetailsFirestorePatch({
+          displayName: otpState.pendingName,
+          mobile: otpState.pendingMobile,
+          email: otpState.targetEmail,
+          includeEmail: true,
+          nowMs,
         });
+
+        await updateDoc(doc(db, s.collection, s.docId), patch);
         state.session = saveStoredSession(
-          { ...s, email: newEmail },
+          {
+            ...s,
+            name: patch.name,
+            phone: patch.phone,
+            mobile: patch.mobile,
+            email: patch.email,
+          },
           isSessionRemembered(s)
         );
+        state.profileDetailsDraft = null;
+        state.emailChangeOtp = {
+          pending: false,
+          targetEmail: "",
+          pendingName: "",
+          pendingMobile: "",
+          otp: "",
+          busy: false,
+          remainingToday: 5,
+        };
         state.profileFeedback = {
           error: "",
-          success: "Your email address has been updated.",
+          success: "Email verified and personal details saved successfully.",
           busy: false,
         };
         showToast(state.profileFeedback.success, "success", { title: "Saved Successfully" });
       } catch (err) {
-        const safeErr = sanitizeUserFacingMessage(err?.message, "Could not update email. Please try again.");
+        otpState.busy = false;
+        const safeErr = sanitizeUserFacingMessage(err?.message, "Could not verify OTP. Please try again.");
         state.profileFeedback = {
           error: safeErr,
           success: "",
           busy: false,
         };
-        showToast(safeErr, "error", { title: "Update Failed" });
+        showToast(safeErr, "error", { title: "Verification Failed" });
       }
       render();
+    };
+
+    const mpEmailOtpInput = document.getElementById("mp-email-otp-input");
+    if (mpEmailOtpInput) {
+      mpEmailOtpInput.addEventListener("input", () => {
+        mpEmailOtpInput.value = mpEmailOtpInput.value.replace(/\D+/g, "").slice(0, 6);
+        state.emailChangeOtp.otp = mpEmailOtpInput.value;
+      });
+      mpEmailOtpInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          void verifyAndSaveEmailOtp();
+        }
+      });
+    }
+
+    const verifyEmailOtpBtn = document.getElementById("mp-verify-email-otp-btn");
+    if (verifyEmailOtpBtn) {
+      verifyEmailOtpBtn.addEventListener("click", () => {
+        void verifyAndSaveEmailOtp();
+      });
+    }
+
+    const resendEmailOtpBtn = document.getElementById("mp-resend-email-otp-btn");
+    if (resendEmailOtpBtn) {
+      resendEmailOtpBtn.addEventListener("click", async () => {
+        if (!state.session || !state.emailChangeOtp?.pending || state.emailChangeOtp.busy) return;
+        syncDetailsDraft();
+        state.profileFeedback = { error: "", success: "", busy: true };
+        render();
+        try {
+          await sendEmailChangeOtp({
+            targetEmail: state.emailChangeOtp.targetEmail,
+            displayName: state.emailChangeOtp.pendingName,
+            mobile: state.emailChangeOtp.pendingMobile,
+          });
+        } catch (err) {
+          const safeErr = sanitizeUserFacingMessage(err?.message, "Could not resend OTP right now.");
+          state.profileFeedback = { error: safeErr, success: "", busy: false };
+          showToast(safeErr, "error", { title: "OTP Failed" });
+          render();
+        }
+      });
+    }
+
+    const cancelEmailOtpBtn = document.getElementById("mp-cancel-email-otp-btn");
+    if (cancelEmailOtpBtn) {
+      cancelEmailOtpBtn.addEventListener("click", () => {
+        state.emailChangeOtp = {
+          pending: false,
+          targetEmail: "",
+          pendingName: "",
+          pendingMobile: "",
+          otp: "",
+          busy: false,
+          remainingToday: 5,
+        };
+        state.profileFeedback = { error: "", success: "", busy: false };
+        render();
+      });
+    }
+
+    mpEmailForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!state.session) return;
+      syncDetailsDraft();
+      const s = state.session;
+      const decision = decidePersonalDetailsSaveAction({
+        currentEmail: s.email || "",
+        draft: state.profileDetailsDraft,
+      });
+
+      state.profileFeedback = { error: "", success: "", busy: false };
+      if (!decision.valid) {
+        state.profileFeedback.error = decision.error;
+        showToast(decision.error, "error", { title: "Check Details" });
+        return render();
+      }
+
+      // If Email ID is UNCHANGED (only Display Name or Mobile No. edited), save directly WITHOUT sending OTP
+      if (decision.action === "direct_save") {
+        state.emailChangeOtp = {
+          pending: false,
+          targetEmail: "",
+          pendingName: "",
+          pendingMobile: "",
+          otp: "",
+          busy: false,
+          remainingToday: 5,
+        };
+        state.profileFeedback.busy = true;
+        render();
+        try {
+          const patch = buildPersonalDetailsFirestorePatch({
+            ...decision.normalized,
+            includeEmail: false,
+            nowMs: Date.now(),
+          });
+          await updateDoc(doc(db, s.collection, s.docId), patch);
+          state.session = saveStoredSession(
+            {
+              ...s,
+              name: patch.name,
+              phone: patch.phone,
+              mobile: patch.mobile,
+            },
+            isSessionRemembered(s)
+          );
+          state.profileDetailsDraft = null;
+          state.profileFeedback = {
+            error: "",
+            success: "Personal details saved successfully.",
+            busy: false,
+          };
+          showToast(state.profileFeedback.success, "success", { title: "Saved Successfully" });
+        } catch (err) {
+          const safeErr = sanitizeUserFacingMessage(err?.message, "Could not save details. Please try again.");
+          state.profileFeedback = {
+            error: safeErr,
+            success: "",
+            busy: false,
+          };
+          showToast(safeErr, "error", { title: "Update Failed" });
+        }
+        return render();
+      }
+
+      // Email ID WAS changed to a different address -> send 6-digit OTP automatically
+      state.profileFeedback.busy = true;
+      render();
+      try {
+        await sendEmailChangeOtp({
+          targetEmail: decision.normalized.email,
+          displayName: decision.normalized.displayName,
+          mobile: decision.normalized.mobile,
+        });
+      } catch (err) {
+        const safeErr = sanitizeUserFacingMessage(err?.message, "Could not send OTP to the new email. Please try again.");
+        state.profileFeedback = {
+          error: safeErr,
+          success: "",
+          busy: false,
+        };
+        showToast(safeErr, "error", { title: "OTP Failed" });
+        render();
+      }
     });
   }
 

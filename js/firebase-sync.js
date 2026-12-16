@@ -222,11 +222,13 @@ export function startSessionListeners(session) {
           const liveName = String(d.name || state.session.name || "").trim();
           const liveUser = String(d.username || d.userName || state.session.username || "").trim();
           const liveEmail = String(d.email || state.session.email || "").trim();
+          const livePhone = String(d.phone || d.mobile || state.session.phone || state.session.mobile || "").trim();
           const liveStatus = normalizeAccountStatus(d);
           if (
             liveName !== state.session.name ||
             liveUser !== state.session.username ||
             liveEmail !== (state.session.email || "") ||
+            livePhone !== (state.session.phone || state.session.mobile || "") ||
             liveStatus !== state.session.status
           ) {
             state.session = saveStoredSession(
@@ -235,6 +237,8 @@ export function startSessionListeners(session) {
                 name: liveName || state.session.name,
                 username: liveUser,
                 email: liveEmail,
+                phone: livePhone,
+                mobile: livePhone,
                 status: liveStatus,
               },
               isSessionRemembered(state.session)
