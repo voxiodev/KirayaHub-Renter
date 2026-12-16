@@ -650,7 +650,7 @@ export function renderActiveTab() {
     const upiId = latest?.upiId || state.property?.upiId || "";
     const upiName = latest?.upiDisplayName || state.property?.upiDisplayName || propName;
     const dueAmt = latest && Number(latest.closingBalance || 0) > 0 ? Number(latest.closingBalance) : Number(latest?.grandTotalBilled || state.flat?.rentAmount || 0);
-    const upiUri = buildUpiUri(upiId, upiName, dueAmt, `Rent ${latest?.billingMonth || ""} ${s.uniqueId}`);
+    const upiUri = buildUpiUri(upiId, upiName, dueAmt, `Rent ${latest?.billingMonth || ""} ${s.uniqueId || "Payment"}`);
     return `
       <div class="space-y-6">
         <!-- Top Card: Official Rent UPI -->
@@ -680,7 +680,7 @@ export function renderActiveTab() {
               </div>
               <div class="flex-1 space-y-3 text-center sm:text-left">
                 <p class="text-sm text-slate-600">Scan with Google Pay, PhonePe, Paytm, or BHIM, then submit your 12–22 digit UTR below.</p>
-                <a href="#pay-upi" data-action="open-upi-pay" data-upi-id="${esc(upiId)}" class="inline-flex justify-center rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] text-white text-sm font-semibold py-2.5 px-5 cursor-pointer transition">Open UPI App (${formatINR(dueAmt)})</a>
+                <a href="${esc(upiUri)}" target="_top" rel="noopener noreferrer" data-action="open-upi-pay" data-upi-id="${esc(upiId)}" class="inline-flex justify-center rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] text-white text-sm font-semibold py-2.5 px-5 cursor-pointer transition">Open UPI App (${formatINR(dueAmt)})</a>
               </div>
             </div>
           `

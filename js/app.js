@@ -656,17 +656,9 @@ export function bindEvents() {
         render();
       }
       if (act === "open-upi-pay") {
-        ev.preventDefault();
         const upiId = btn.dataset.upiId || "";
         if (upiId && navigator.clipboard?.writeText) {
           navigator.clipboard.writeText(upiId).catch(() => {});
-        }
-        state.upiPayOpen = true;
-        render({ historyMode: "skip" });
-        if (upiId) {
-          showToast("UPI ID copied — open BHIM, GPay, PhonePe, or Paytm and paste to pay.", "success", {
-            title: "UPI ID Copied",
-          });
         }
       }
       if (act === "download-upi-qr") {

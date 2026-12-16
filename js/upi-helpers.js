@@ -12,65 +12,54 @@ function sanitizeUpiVpa(upiId) {
   return rawUpi.replace(/[\s&#?]+/g, "").toLowerCase();
 }
 
-function sanitizePayeeName(payeeName) {
-  return (
-    String(payeeName ?? "")
-      .replace(/\s+/g, " ")
-      .trim() || "KirayaHub"
-  );
+function sanitizeUpiToken(value, fallback = "", allowDash = false) {
+  const regex = allowDash ? /[^a-zA-Z0-9_-]+/g : /[^a-zA-Z0-9]+/g;
+  const cleaned = String(value ?? "")
+    .replace(regex, "")
+    .trim();
+  return cleaned || fallback;
+}
+
+function parseCleanAmount(amount) {
+  if (typeof amount === "number") {
+    return Number.isFinite(amount) && amount > 0 ? amount : 0;
+  }
+  const cleaned = String(amount ?? "").replace(/[₹,\s]+/g, "").trim();
+  if (!cleaned) return 0;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
 /**
- * Builds a clean P2P-compatible UPI Intent deep link (`upi://pay?...`) for the
- * "Open UPI App" button.
- *
- * Omits `am` and `tn` (as well as merchant-only `mc`/`tr`/`mode`) because NPCI
- * and apps like BHIM, Google Pay, and PhonePe reject unsigned browser intent
- * links with pre-filled amounts to personal VPAs (especially above ₹2,000).
- * Keeping only `pa`, `pn`, and `cu=INR` opens the standard Send Money screen
- * reliably so the renter can confirm and enter the rent amount without errors.
- */
-export function buildUpiIntentUri(upiId, payeeName) {
-  const cleanUpi = sanitizeUpiVpa(upiId);
-  if (!cleanUpi) return "";
-  const cleanName = sanitizePayeeName(payeeName);
-  return `upi://pay?pa=${cleanUpi}&pn=${encodeURIComponent(cleanName)}&cu=INR`;
-}
-
-/**
- * Builds an NPCI-compliant UPI payment URI (`upi://pay?...`) for QR codes.
- *
- * Unlike `URLSearchParams`, this keeps `@` unencoded in `pa` (VPA) and uses
- * `%20` instead of `+` for spaces in `pn` and `tn`.
+ * Builds a clean UPI payment URI (`upi://pay?...`) strictly compliant across
+ * Google Pay, PhonePe, Paytm, BHIM, and all Android/iOS UPI apps:
+ * - Exact parameter order: pa, pn, [am], cu=INR, [tn]
+ * - Zero spaces, zero `%20`, zero `+`, zero `%40`
+ * - Comma-free 2-decimal amount (e.g., 4951.00)
  */
 export function buildUpiUri(upiId, payeeName, amount, note) {
   const cleanUpi = sanitizeUpiVpa(upiId);
   if (!cleanUpi) return "";
 
-  const cleanName = sanitizePayeeName(payeeName);
-  const params = [
-    `pa=${cleanUpi}`,
-    `pn=${encodeURIComponent(cleanName)}`,
-  ];
+  const cleanName = sanitizeUpiToken(payeeName, "KirayaHub", false);
+  const params = [`pa=${cleanUpi}`, `pn=${cleanName}`];
 
-  const numericAmount = Number(amount);
-  if (Number.isFinite(numericAmount) && numericAmount > 0) {
+  const numericAmount = parseCleanAmount(amount);
+  if (numericAmount > 0) {
     const rounded = Math.round(numericAmount * 100) / 100;
-    const formattedAmount = Number.isInteger(rounded)
-      ? String(rounded)
-      : rounded.toFixed(2);
-    params.push(`am=${formattedAmount}`);
+    params.push(`am=${rounded.toFixed(2)}`);
   }
 
   params.push("cu=INR");
 
-  const cleanNote = String(note ?? "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 50);
+  const cleanNote = sanitizeUpiToken(note, "", true).slice(0, 50);
   if (cleanNote) {
-    params.push(`tn=${encodeURIComponent(cleanNote)}`);
+    params.push(`tn=${cleanNote}`);
   }
 
   return `upi://pay?${params.join("&")}`;
+}
+
+export function buildUpiIntentUri(upiId, payeeName, amount, note) {
+  return buildUpiUri(upiId, payeeName, amount, note);
 }
