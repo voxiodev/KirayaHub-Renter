@@ -97,6 +97,14 @@ import {
   buildPersonalDetailsFirestorePatch,
 } from "./profile-details-helpers.js";
 import {
+  createInitialPasswordDraft,
+  resolvePasswordFieldVisibility,
+  togglePasswordVisibilityField,
+  clampPasswordLength,
+  evaluateChangePasswordInputs,
+  validateChangePasswordSubmission,
+} from "./password-change-helpers.js";
+import {
   toggleCategoryTagSelection,
   validateMaintenanceDraft,
   buildMaintenanceTicketPayload,
@@ -594,6 +602,7 @@ export function bindEvents() {
       state.activeTab = btn.dataset.tab;
       state.mobileMenuOpen = false;
       state.passwordFeedback = { error: "", success: "", busy: false };
+      state.passwordDraft = createInitialPasswordDraft();
       state.profileFeedback = { error: "", success: "", busy: false };
       if (btn.dataset.tab !== "manage-profile") state.profileAction = "";
       render();
@@ -653,6 +662,7 @@ export function bindEvents() {
         state.activeTab = "profile";
         state.profileFeedback = { error: "", success: "", busy: false };
         state.passwordFeedback = { error: "", success: "", busy: false };
+        state.passwordDraft = createInitialPasswordDraft();
         render();
       }
       if (act === "open-upi-pay") {
@@ -1350,6 +1360,7 @@ export function bindEvents() {
       state.profileAction = nextAction;
       state.profileFeedback = { error: "", success: "", busy: false };
       state.passwordFeedback = { error: "", success: "", busy: false };
+      state.passwordDraft = createInitialPasswordDraft();
       state.profileDetailsDraft = null;
       state.emailChangeOtp = {
         pending: false,
@@ -1800,44 +1811,141 @@ export function bindEvents() {
   }
 
   // Change Password Form
+  const cpCurrentEl = document.getElementById("cp-current");
+  const cpNewEl = document.getElementById("cp-new");
+  const cpConfirmEl = document.getElementById("cp-confirm");
+  const cpLengthErrEl = document.getElementById("cp-length-error");
+  const cpMatchErrEl = document.getElementById("cp-match-error");
+  const cpSaveBtn = document.getElementById("cp-save-btn");
   const cpToggleShow = document.getElementById("cp-toggle-show");
-  if (cpToggleShow) {
-    cpToggleShow.addEventListener("change", () => {
-      const inputType = cpToggleShow.checked ? "text" : "password";
-      ["cp-current", "cp-new", "cp-confirm"].forEach((id) => {
-        const el = document.getElementById(id);
-        if (el) el.type = inputType;
-      });
+  const cpToggleNew = document.getElementById("cp-toggle-new");
+  const cpToggleConfirm = document.getElementById("cp-toggle-confirm");
+
+  const cpEyeShowSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
+  const cpEyeHideSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
+
+  const syncChangePasswordVisibilityDom = () => {
+    const vis = resolvePasswordFieldVisibility(state.passwordDraft);
+    if (cpCurrentEl) cpCurrentEl.type = vis.showCurrent ? "text" : "password";
+    if (cpNewEl) cpNewEl.type = vis.showNew ? "text" : "password";
+    if (cpConfirmEl) cpConfirmEl.type = vis.showConfirm ? "text" : "password";
+    if (cpToggleShow) cpToggleShow.checked = vis.allVisible;
+    if (cpToggleNew) {
+      cpToggleNew.setAttribute("aria-label", vis.showNew ? "Hide new password" : "Show new password");
+      cpToggleNew.setAttribute("aria-pressed", vis.showNew ? "true" : "false");
+      cpToggleNew.innerHTML = vis.showNew ? cpEyeHideSvg : cpEyeShowSvg;
+    }
+    if (cpToggleConfirm) {
+      cpToggleConfirm.setAttribute(
+        "aria-label",
+        vis.showConfirm ? "Hide confirm password" : "Show confirm password"
+      );
+      cpToggleConfirm.setAttribute("aria-pressed", vis.showConfirm ? "true" : "false");
+      cpToggleConfirm.innerHTML = vis.showConfirm ? cpEyeHideSvg : cpEyeShowSvg;
+    }
+  };
+
+  const syncChangePasswordLiveState = () => {
+    if (!cpNewEl || !cpConfirmEl) return null;
+    const clampedNew = clampPasswordLength(cpNewEl.value);
+    if (cpNewEl.value !== clampedNew) cpNewEl.value = clampedNew;
+    const clampedConfirm = clampPasswordLength(cpConfirmEl.value);
+    if (cpConfirmEl.value !== clampedConfirm) cpConfirmEl.value = clampedConfirm;
+
+    const prevDraft = state.passwordDraft || createInitialPasswordDraft();
+    state.passwordDraft = {
+      ...prevDraft,
+      currentPass: cpCurrentEl ? cpCurrentEl.value : "",
+      newPass: clampedNew,
+      confirmPass: clampedConfirm,
+    };
+
+    const verdict = evaluateChangePasswordInputs(state.passwordDraft);
+
+    if (cpLengthErrEl) {
+      cpLengthErrEl.textContent = verdict.lengthError;
+      cpLengthErrEl.classList.toggle("hidden", !verdict.lengthError);
+    }
+    if (cpMatchErrEl) {
+      cpMatchErrEl.textContent = verdict.matchError;
+      cpMatchErrEl.classList.toggle("hidden", !verdict.matchError);
+    }
+
+    cpNewEl.classList.toggle("border-red-400", Boolean(verdict.lengthError));
+    cpNewEl.classList.toggle("focus:border-red-500", Boolean(verdict.lengthError));
+    cpNewEl.classList.toggle("border-slate-300", !verdict.lengthError);
+    cpNewEl.classList.toggle("focus:border-[#0F4C4C]", !verdict.lengthError);
+
+    cpConfirmEl.classList.toggle("border-red-400", Boolean(verdict.matchError));
+    cpConfirmEl.classList.toggle("focus:border-red-500", Boolean(verdict.matchError));
+    cpConfirmEl.classList.toggle("border-slate-300", !verdict.matchError);
+    cpConfirmEl.classList.toggle("focus:border-[#0F4C4C]", !verdict.matchError);
+
+    if (cpSaveBtn) {
+      cpSaveBtn.disabled = Boolean(state.passwordFeedback.busy || !verdict.canSave);
+    }
+    return verdict;
+  };
+
+  [cpCurrentEl, cpNewEl, cpConfirmEl].forEach((el) => {
+    if (el) {
+      el.addEventListener("input", syncChangePasswordLiveState);
+    }
+  });
+
+  if (cpToggleNew) {
+    cpToggleNew.addEventListener("click", () => {
+      state.passwordDraft = togglePasswordVisibilityField(state.passwordDraft, "new");
+      syncChangePasswordVisibilityDom();
     });
   }
+
+  if (cpToggleConfirm) {
+    cpToggleConfirm.addEventListener("click", () => {
+      state.passwordDraft = togglePasswordVisibilityField(state.passwordDraft, "confirm");
+      syncChangePasswordVisibilityDom();
+    });
+  }
+
+  if (cpToggleShow) {
+    cpToggleShow.addEventListener("change", () => {
+      const checked = Boolean(cpToggleShow.checked);
+      state.passwordDraft = {
+        ...(state.passwordDraft || createInitialPasswordDraft()),
+        showPass: checked,
+        showNewPass: checked,
+        showConfirmPass: checked,
+      };
+      syncChangePasswordVisibilityDom();
+    });
+  }
+
   const cpForm = document.getElementById("change-password-form");
   if (cpForm) {
+    syncChangePasswordLiveState();
     cpForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!state.session) return;
-      const currentPass = document.getElementById("cp-current").value;
-      const newPass = document.getElementById("cp-new").value;
-      const confirmPass = document.getElementById("cp-confirm").value;
+      const currentPass = cpCurrentEl ? cpCurrentEl.value : "";
+      const newPass = clampPasswordLength(cpNewEl ? cpNewEl.value : "");
+      const confirmPass = clampPasswordLength(cpConfirmEl ? cpConfirmEl.value : "");
+      const prevDraft = state.passwordDraft || createInitialPasswordDraft();
+      state.passwordDraft = {
+        ...prevDraft,
+        currentPass,
+        newPass,
+        confirmPass,
+      };
       state.passwordFeedback = { error: "", success: "", busy: false };
 
-      if (!currentPass || !newPass || !confirmPass) {
-        state.passwordFeedback.error = "Please fill in all password fields.";
-        showToast(state.passwordFeedback.error, "error", { title: "Missing Fields" });
-        return render();
-      }
-      if (newPass.length < 4) {
-        state.passwordFeedback.error = "New password must be at least 4 characters long.";
-        showToast(state.passwordFeedback.error, "error", { title: "Weak Password" });
-        return render();
-      }
-      if (newPass !== confirmPass) {
-        state.passwordFeedback.error = "New password and confirm password do not match.";
-        showToast(state.passwordFeedback.error, "error", { title: "Password Mismatch" });
-        return render();
-      }
-      if (newPass === currentPass) {
-        state.passwordFeedback.error = "New password must be different from your current password.";
-        showToast(state.passwordFeedback.error, "error", { title: "Invalid Password" });
+      const verdict = validateChangePasswordSubmission({
+        currentPass,
+        newPass,
+        confirmPass,
+      });
+      if (!verdict.valid) {
+        state.passwordFeedback.error = verdict.error;
+        showToast(verdict.error, "error", { title: verdict.title });
         return render();
       }
 
@@ -1867,12 +1975,22 @@ export function bindEvents() {
           passwordUpdatedAtMs: nowMs,
           passwordUpdatedAt: formatDateTimeIST(nowMs),
         });
+        state.passwordDraft = createInitialPasswordDraft();
         state.passwordFeedback = {
           error: "",
-          success: "Password updated successfully! Use your new password next time you sign in.",
-          busy: false,
+          success: "Password updated successfully. Logging out...",
+          busy: true,
         };
-        showToast("Password updated successfully.", "success", { title: "Saved Successfully" });
+        showToast("Password updated successfully. Logging out...", "success", {
+          title: "Password Updated",
+        });
+        render();
+        window.setTimeout(() => {
+          if (state.session) {
+            forceLogout("", { clearRemote: true });
+          }
+        }, 700);
+        return;
       } catch (err) {
         const safeErr = sanitizeUserFacingMessage(err?.message, "Could not update password. Please try again.");
         state.passwordFeedback = {

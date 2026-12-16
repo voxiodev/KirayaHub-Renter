@@ -31,6 +31,11 @@ import { pwaState } from "./pwa.js";
 import { renderMaintenanceTab } from "./view-maintenance.js";
 import { renderPaymentHistoryTab } from "./view-payment-history.js";
 import { resolveContactModalData } from "./contact-helpers.js";
+import {
+  createInitialPasswordDraft,
+  evaluateChangePasswordInputs,
+  resolvePasswordFieldVisibility,
+} from "./password-change-helpers.js";
 
 /* ======================================================================
  * BRANDING & LOGIN VIEW
@@ -956,16 +961,37 @@ export function renderActiveTab() {
         </form>
       `;
     } else if (act === "password") {
+      const cpDraft = state.passwordDraft || createInitialPasswordDraft();
+      const cpEval = evaluateChangePasswordInputs(cpDraft);
+      const cpVis = resolvePasswordFieldVisibility(cpDraft);
+      const cpCurrentType = cpVis.showCurrent ? "text" : "password";
+      const cpNewType = cpVis.showNew ? "text" : "password";
+      const cpConfirmType = cpVis.showConfirm ? "text" : "password";
+      const eyeShowSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
+      const eyeHideSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
+      const saveDisabled = Boolean(state.passwordFeedback.busy || !cpEval.canSave);
       activeFormHtml = `
         <form id="change-password-form" class="mt-4 rounded-xl border border-slate-200 bg-[#F3F6F8] p-4 space-y-3">
           <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Password</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
-          <input id="cp-current" type="password" required autocomplete="current-password" placeholder="Current password" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
+          <input id="cp-current" type="${cpCurrentType}" required value="${esc(cpDraft.currentPass || "")}" autocomplete="current-password" placeholder="Current password" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input id="cp-new" type="password" required autocomplete="new-password" placeholder="New password (min 4)" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
-            <input id="cp-confirm" type="password" required autocomplete="new-password" placeholder="Confirm new password" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
+            <div class="relative">
+              <input id="cp-new" type="${cpNewType}" required minlength="6" maxlength="20" value="${esc(cpDraft.newPass || "")}" autocomplete="new-password" placeholder="New password (6–20 chars)" class="w-full rounded-xl border ${cpEval.lengthError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#0F4C4C]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none" />
+              <button type="button" id="cp-toggle-new" aria-label="${cpVis.showNew ? "Hide new password" : "Show new password"}" aria-pressed="${cpVis.showNew ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
+                ${cpVis.showNew ? eyeHideSvg : eyeShowSvg}
+              </button>
+            </div>
+            <div class="relative">
+              <input id="cp-confirm" type="${cpConfirmType}" required minlength="6" maxlength="20" value="${esc(cpDraft.confirmPass || "")}" autocomplete="new-password" placeholder="Confirm new password" class="w-full rounded-xl border ${cpEval.matchError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#0F4C4C]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none" />
+              <button type="button" id="cp-toggle-confirm" aria-label="${cpVis.showConfirm ? "Hide confirm password" : "Show confirm password"}" aria-pressed="${cpVis.showConfirm ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
+                ${cpVis.showConfirm ? eyeHideSvg : eyeShowSvg}
+              </button>
+            </div>
           </div>
-          <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer"><input id="cp-toggle-show" type="checkbox" class="rounded border-slate-300" /><span>Show passwords</span></label>
-          <div><button type="submit" ${state.passwordFeedback.busy ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer">${state.passwordFeedback.busy ? "Updating..." : "Update Password"}</button></div>
+          <p id="cp-length-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.lengthError ? "" : "hidden"}">${esc(cpEval.lengthError)}</p>
+          <p id="cp-match-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.matchError ? "" : "hidden"}">${esc(cpEval.matchError)}</p>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer"><input id="cp-toggle-show" type="checkbox" ${cpVis.allVisible ? "checked" : ""} class="rounded border-slate-300" /><span>Show passwords</span></label>
+          <div><button type="submit" id="cp-save-btn" ${saveDisabled ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer transition">${state.passwordFeedback.busy ? "Saving..." : "Save"}</button></div>
         </form>
       `;
     } else if (act === "theme") {
@@ -1165,6 +1191,15 @@ export function renderManageProfileCard({ isModal = false } = {}) {
       </form>
     `;
   } else if (act === "password") {
+    const cpDraft = state.passwordDraft || createInitialPasswordDraft();
+    const cpEval = evaluateChangePasswordInputs(cpDraft);
+    const cpVis = resolvePasswordFieldVisibility(cpDraft);
+    const cpCurrentType = cpVis.showCurrent ? "text" : "password";
+    const cpNewType = cpVis.showNew ? "text" : "password";
+    const cpConfirmType = cpVis.showConfirm ? "text" : "password";
+    const eyeShowSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
+    const eyeHideSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
+    const saveDisabled = Boolean(state.passwordFeedback.busy || !cpEval.canSave);
     panelHtml = `
       <form id="change-password-form" class="mt-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
         <div class="flex items-center justify-between">
@@ -1173,25 +1208,37 @@ export function renderManageProfileCard({ isModal = false } = {}) {
         </div>
         <div>
           <label for="cp-current" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Current Password</label>
-          <input id="cp-current" type="password" required autocomplete="current-password" placeholder="Enter your current password" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20" />
+          <input id="cp-current" type="${cpCurrentType}" required value="${esc(cpDraft.currentPass || "")}" autocomplete="current-password" placeholder="Enter your current password" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div>
             <label for="cp-new" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">New Password</label>
-            <input id="cp-new" type="password" required autocomplete="new-password" placeholder="Min 4 characters" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20" />
+            <div class="relative">
+              <input id="cp-new" type="${cpNewType}" required minlength="6" maxlength="20" value="${esc(cpDraft.newPass || "")}" autocomplete="new-password" placeholder="6–20 characters" class="w-full rounded-lg border ${cpEval.lengthError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#0F766E]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20" />
+              <button type="button" id="cp-toggle-new" aria-label="${cpVis.showNew ? "Hide new password" : "Show new password"}" aria-pressed="${cpVis.showNew ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
+                ${cpVis.showNew ? eyeHideSvg : eyeShowSvg}
+              </button>
+            </div>
           </div>
           <div>
             <label for="cp-confirm" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Confirm Password</label>
-            <input id="cp-confirm" type="password" required autocomplete="new-password" placeholder="Re-enter password" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20" />
+            <div class="relative">
+              <input id="cp-confirm" type="${cpConfirmType}" required minlength="6" maxlength="20" value="${esc(cpDraft.confirmPass || "")}" autocomplete="new-password" placeholder="Re-enter password" class="w-full rounded-lg border ${cpEval.matchError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#0F766E]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20" />
+              <button type="button" id="cp-toggle-confirm" aria-label="${cpVis.showConfirm ? "Hide confirm password" : "Show confirm password"}" aria-pressed="${cpVis.showConfirm ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
+                ${cpVis.showConfirm ? eyeHideSvg : eyeShowSvg}
+              </button>
+            </div>
           </div>
         </div>
+        <p id="cp-length-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.lengthError ? "" : "hidden"}">${esc(cpEval.lengthError)}</p>
+        <p id="cp-match-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.matchError ? "" : "hidden"}">${esc(cpEval.matchError)}</p>
         <label class="inline-flex items-center gap-2 text-xs text-slate-600 select-none cursor-pointer">
-          <input id="cp-toggle-show" type="checkbox" class="rounded border-slate-300 text-[#0F766E] focus:ring-[#0F766E]" />
+          <input id="cp-toggle-show" type="checkbox" ${cpVis.allVisible ? "checked" : ""} class="rounded border-slate-300 text-[#0F766E] focus:ring-[#0F766E]" />
           <span>Show passwords</span>
         </label>
         <div>
-          <button type="submit" ${state.passwordFeedback.busy ? "disabled" : ""} class="w-full sm:w-auto rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white font-semibold text-sm py-2.5 px-5 transition cursor-pointer">
-            ${state.passwordFeedback.busy ? "Updating Password..." : "Update Password"}
+          <button type="submit" id="cp-save-btn" ${saveDisabled ? "disabled" : ""} class="w-full sm:w-auto rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-sm py-2.5 px-5 transition cursor-pointer">
+            ${state.passwordFeedback.busy ? "Saving..." : "Save"}
           </button>
         </div>
       </form>

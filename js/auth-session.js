@@ -316,6 +316,14 @@ export function forceLogout(reason = "", options = {}) {
     search: "",
   };
   state.passwordFeedback = { error: "", success: "", busy: false };
+  state.passwordDraft = {
+    currentPass: "",
+    newPass: "",
+    confirmPass: "",
+    showPass: false,
+    showNewPass: false,
+    showConfirmPass: false,
+  };
   state.profileAction = "";
   state.profileFeedback = { error: "", success: "", busy: false };
   state.profileDetailsDraft = null;
