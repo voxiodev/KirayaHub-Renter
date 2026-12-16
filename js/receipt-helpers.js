@@ -102,7 +102,7 @@ export function computeReceiptSummary(bill, property = null, flat = null) {
       : currentItemsSum;
 
   let carryForward = 0;
-  if (hasExplicitCarryForward) {
+    if (hasExplicitCarryForward) {
     carryForward = toFiniteNumber(
       b.carryForwardBalance ??
         b.carriedForward ??
@@ -112,7 +112,12 @@ export function computeReceiptSummary(bill, property = null, flat = null) {
         b.arrears,
       0
     );
-  } else if (rawGrandTotal > currentItemsSum) {
+  } else if (
+    b.grandTotalBilled !== undefined &&
+    b.grandTotalBilled !== null &&
+    b.grandTotalBilled !== "" &&
+    rawGrandTotal !== currentItemsSum
+  ) {
     carryForward = Math.round((rawGrandTotal - currentItemsSum) * 100) / 100;
   }
 
@@ -176,3 +181,126 @@ export function computeReceiptSummary(bill, property = null, flat = null) {
     additionalNote: String(b.additionalChargeNote || b.lateFeeNote || "Monthly adjustment").trim(),
   };
 }
+
+export function computeAdditionalChargeSummary(bill, receiptSummary = null) {
+  const b = bill || {};
+  const rs = receiptSummary || computeReceiptSummary(b);
+  const amount = toFiniteNumber(rs.additionalCharge, 0);
+  const explicitNote = String(
+    b.additionalChargeNote ?? b.lateFeeNote ?? b.extraChargeNote ?? ""
+  ).trim();
+
+  let subtext;
+  if (explicitNote) {
+    subtext = explicitNote;
+  } else if (amount > 0) {
+    subtext = "Late fee or extra adjustment";
+  } else if (amount < 0) {
+    subtext = "Discount or fee waiver";
+  } else {
+    subtext = "No extra fee or late charge";
+  }
+
+  return {
+    title: "Additional Charge / Late Fee",
+    amount,
+    displayAmount: amount > 0 ? `+${formatINRPlain(amount)}` : formatINRPlain(amount),
+    subtext,
+    tone: amount > 0 ? "charge" : amount < 0 ? "credit" : "neutral",
+  };
+}
+
+export function computeDueAndOverpaidSummary(bill, receiptSummary = null) {
+  const b = bill || {};
+  const rs = receiptSummary || computeReceiptSummary(b);
+
+  const explicitPriorDue = toFiniteNumber(
+    b.previousDue ?? b.dueCarryForward ?? 0,
+    0
+  );
+  const dueCarryForward =
+    rs.carryForward > 0 ? rs.carryForward : explicitPriorDue > 0 ? explicitPriorDue : 0;
+
+  const explicitOverpaid = toFiniteNumber(
+    b.overpaidAmount ??
+      b.overpaid ??
+      b.advanceCredit ??
+      b.advanceAmount ??
+      b.creditBalance ??
+      b.previousOverpaid ??
+      b.previousAdvance ??
+      0,
+    0
+  );
+  const priorOverpaid = rs.carryForward < 0 ? Math.abs(rs.carryForward) : 0;
+  const currentOverpaid =
+    rs.paidAmount > rs.grandTotal
+      ? Math.round((rs.paidAmount - rs.grandTotal) * 100) / 100
+      : rs.closingBalance < 0
+      ? Math.abs(rs.closingBalance)
+      : 0;
+
+  const overpaidAmount = Math.max(explicitOverpaid, priorOverpaid, currentOverpaid);
+
+  if (dueCarryForward > 0 && overpaidAmount > 0) {
+    return {
+      title: "Due & Overpaid",
+      kind: "both",
+      dueAmount: dueCarryForward,
+      overpaidAmount,
+      displayAmount: `-${formatINRPlain(overpaidAmount)}`,
+      subtext: `Prior due ${formatINRPlain(dueCarryForward)} · Overpaid ${formatINRPlain(overpaidAmount)}`,
+      tone: "overpaid",
+    };
+  }
+
+  if (overpaidAmount > 0) {
+    return {
+      title: "Due & Overpaid",
+      kind: "overpaid",
+      dueAmount: 0,
+      overpaidAmount,
+      displayAmount: `-${formatINRPlain(overpaidAmount)}`,
+      subtext:
+        currentOverpaid > 0
+          ? "Overpaid · Credited to next month"
+          : "Overpaid advance credit applied",
+      tone: "overpaid",
+    };
+  }
+
+  if (dueCarryForward > 0) {
+    return {
+      title: "Due & Overpaid",
+      kind: "due",
+      dueAmount: dueCarryForward,
+      overpaidAmount: 0,
+      displayAmount: `+${formatINRPlain(dueCarryForward)}`,
+      subtext: "Previous due carried forward",
+      tone: "due",
+    };
+  }
+
+  if (rs.closingBalance > 0) {
+    return {
+      title: "Due & Overpaid",
+      kind: "neutral",
+      dueAmount: 0,
+      overpaidAmount: 0,
+      displayAmount: formatINRPlain(0),
+      subtext: `No prior due or overpaid · ${formatINRPlain(rs.closingBalance)} current due`,
+      tone: "neutral",
+    };
+  }
+
+  return {
+    title: "Due & Overpaid",
+    kind: "neutral",
+    dueAmount: 0,
+    overpaidAmount: 0,
+    displayAmount: formatINRPlain(0),
+    subtext: "No pending due or overpaid balance",
+    tone: "neutral",
+  };
+}
+

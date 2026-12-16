@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   computeReceiptSummary,
+  computeAdditionalChargeSummary,
+  computeDueAndOverpaidSummary,
   formatReceiptDateDDMMYYYY,
   formatUtilitySubline,
 } from "./receipt-helpers.js";
@@ -72,4 +74,60 @@ test("formats dates and utility sublines consistently", () => {
     formatUtilitySubline({ prevReading: 100, currentReading: 112, units: 12, ratePerUnit: 9, additionalCharge: 20 }),
     "100 → 112 · 12 U × ₹9 + ₹20"
   );
+});
+
+test("computeAdditionalChargeSummary handles zero, late fee, and custom note", () => {
+  const empty = computeAdditionalChargeSummary({ baseRent: 3100 });
+  assert.equal(empty.amount, 0);
+  assert.equal(empty.displayAmount, "₹0");
+  assert.equal(empty.tone, "neutral");
+
+  const late = computeAdditionalChargeSummary({ lateFee: 150, lateFeeNote: "Late fee after 10th" });
+  assert.equal(late.amount, 150);
+  assert.equal(late.displayAmount, "+₹150");
+  assert.equal(late.subtext, "Late fee after 10th");
+  assert.equal(late.tone, "charge");
+});
+
+test("computeDueAndOverpaidSummary handles prior due, prior overpaid, current overpaid, and settled", () => {
+  const withDue = computeDueAndOverpaidSummary({
+    baseRent: 3100,
+    previousBalance: 220,
+    grandTotalBilled: 3320,
+    closingBalance: 3320,
+  });
+  assert.equal(withDue.kind, "due");
+  assert.equal(withDue.dueAmount, 220);
+  assert.equal(withDue.displayAmount, "+₹220");
+  assert.equal(withDue.tone, "due");
+
+  const priorOverpaid = computeDueAndOverpaidSummary({
+    baseRent: 3100,
+    grandTotalBilled: 2800,
+    closingBalance: 2800,
+  });
+  assert.equal(priorOverpaid.kind, "overpaid");
+  assert.equal(priorOverpaid.overpaidAmount, 300);
+  assert.equal(priorOverpaid.displayAmount, "-₹300");
+  assert.equal(priorOverpaid.tone, "overpaid");
+
+  const currentOverpaid = computeDueAndOverpaidSummary({
+    baseRent: 3100,
+    grandTotalBilled: 3100,
+    totalAmountPaid: 3500,
+    closingBalance: 0,
+  });
+  assert.equal(currentOverpaid.kind, "overpaid");
+  assert.equal(currentOverpaid.overpaidAmount, 400);
+  assert.equal(currentOverpaid.displayAmount, "-₹400");
+  assert.equal(currentOverpaid.subtext, "Overpaid · Credited to next month");
+
+  const settled = computeDueAndOverpaidSummary({
+    baseRent: 3100,
+    grandTotalBilled: 3100,
+    totalAmountPaid: 3100,
+    closingBalance: 0,
+  });
+  assert.equal(settled.kind, "neutral");
+  assert.equal(settled.displayAmount, "₹0");
 });

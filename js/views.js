@@ -22,7 +22,11 @@ import {
   resolveChatBubbleContent,
 } from "./chat.js";
 import { renderPaymentRoseCardHtml } from "./payment-rose.js";
-import { computeReceiptSummary } from "./receipt-helpers.js";
+import {
+  computeReceiptSummary,
+  computeAdditionalChargeSummary,
+  computeDueAndOverpaidSummary,
+} from "./receipt-helpers.js";
 import { pwaState } from "./pwa.js";
 import { renderMaintenanceTab } from "./view-maintenance.js";
 import { renderPaymentHistoryTab } from "./view-payment-history.js";
@@ -378,6 +382,10 @@ export function renderActiveTab() {
     const waterSlot = slots.find((x) => x.key === "water");
     const pngSlot = slots.find((x) => x.key === "png");
 
+    const overviewReceipt = latest ? computeReceiptSummary(latest, state.property, state.flat) : null;
+    const addlSummary = latest ? computeAdditionalChargeSummary(latest, overviewReceipt) : null;
+    const dueOverpaidSummary = latest ? computeDueAndOverpaidSummary(latest, overviewReceipt) : null;
+
     const breakdownRows = latest
       ? [
           {
@@ -408,6 +416,35 @@ export function renderActiveTab() {
             iconBg: "bg-orange-50 text-orange-500",
             icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>`,
           },
+          {
+            title: addlSummary.title,
+            sub: addlSummary.subtext,
+            amount: esc(addlSummary.displayAmount),
+            amountClass:
+              addlSummary.tone === "charge"
+                ? "text-rose-600"
+                : addlSummary.tone === "credit"
+                ? "text-[#137333]"
+                : "text-slate-900",
+            iconBg: "bg-violet-50 text-violet-600",
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+          },
+          {
+            title: dueOverpaidSummary.title,
+            sub: dueOverpaidSummary.subtext,
+            amount: esc(dueOverpaidSummary.displayAmount),
+            amountClass:
+              dueOverpaidSummary.tone === "due"
+                ? "text-rose-600"
+                : dueOverpaidSummary.tone === "overpaid"
+                ? "text-[#137333]"
+                : "text-slate-900",
+            iconBg:
+              dueOverpaidSummary.tone === "overpaid"
+                ? "bg-emerald-50 text-emerald-600"
+                : "bg-rose-50 text-rose-600",
+            icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>`,
+          },
         ]
       : [];
 
@@ -424,9 +461,9 @@ export function renderActiveTab() {
                 <span class="font-display text-lg font-bold tracking-tight truncate">KirayaHub</span>
               </div>
               <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" data-action="open-notifs" aria-label="Notices" class="relative h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-                  ${unreadNotifs ? `<span class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-400"></span>` : ""}
+                <button type="button" data-action="open-notifs" aria-label="${unreadNotifs ? `Notices (${unreadNotifs} unread)` : "Notices"}" class="group relative h-10 w-10 rounded-xl bg-gradient-to-b from-white/20 to-white/10 hover:from-white/28 hover:to-white/16 active:scale-95 border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_rgba(6,36,36,0.22)] flex items-center justify-center text-white cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] ${unreadNotifs ? "text-amber-200" : "text-white"} transition-transform duration-150 group-hover:scale-105" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" fill="currentColor" fill-opacity="0.16"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                  ${unreadNotifs ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 font-mono text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-[#0F4C4C] shadow-xs tabular-nums">${unreadNotifs > 9 ? "9+" : unreadNotifs}</span>` : ""}
                 </button>
                 <button type="button" data-action="open-contact" aria-label="Contact Landlord" class="h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer">
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
@@ -560,7 +597,7 @@ export function renderActiveTab() {
                       <p class="text-xs text-slate-500 truncate mt-0.5">${esc(r.sub)}</p>
                     </div>
                   </div>
-                  <span class="font-mono text-sm sm:text-base font-bold text-slate-900 tabular-nums shrink-0">${r.amount}</span>
+                  <span class="font-mono text-sm sm:text-base font-bold ${r.amountClass || "text-slate-900"} tabular-nums shrink-0">${r.amount}</span>
                 </div>
               `
                 )
