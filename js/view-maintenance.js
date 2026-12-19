@@ -77,11 +77,6 @@ export function renderMaintenanceTab(session) {
     { id: "resolved", label: "Resolved", count: stats.resolvedCount },
   ];
 
-  const propName =
-    state.property?.name || state.flat?.propertyName || s.assignedProperty || "Assigned Property";
-  const flatName =
-    state.flat?.flatName || state.flat?.flatNumber || s.assignedFlat || `Unit ${s.uniqueId || ""}`;
-
   return `
     <div class="space-y-6" data-testid="maintenance-view">
       <!-- Header & 4-Column Ticket Summary Strip -->
@@ -89,30 +84,24 @@ export function renderMaintenanceTab(session) {
         <div class="px-5 sm:px-6 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 class="font-display text-xl font-bold text-slate-900">Maintenance &amp; Repair Tickets</h2>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-              ${esc(propName)} &middot; ${esc(flatName)} &middot; Track requests synced live with Property Management
-            </p>
           </div>
-          <button type="button" data-maint-focus-form="1" class="px-4 py-2 rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer transition">
-            New Repair Request
-          </button>
         </div>
-        <div class="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-slate-100">
-          <div class="px-5 py-4">
-            <p class="text-xs font-medium text-slate-500">Total Tickets</p>
-            <p class="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums" data-testid="maint-stat-total">${stats.total}</p>
+        <div class="grid grid-cols-4 divide-x divide-slate-100">
+          <div class="flex flex-col justify-between px-1.5 py-3 sm:px-5 sm:py-4 min-w-0 text-center sm:text-left">
+            <p class="text-[9.5px] sm:text-xs font-medium text-slate-500 leading-tight">Total Tickets</p>
+            <p class="mt-1 font-display text-lg sm:text-2xl font-bold text-slate-900 tabular-nums leading-none" data-testid="maint-stat-total">${stats.total}</p>
           </div>
-          <div class="px-5 py-4">
-            <p class="text-xs font-medium text-slate-500">Open / Pending</p>
-            <p class="mt-1 font-display text-2xl font-bold text-slate-900 tabular-nums" data-testid="maint-stat-open">${stats.openCount}</p>
+          <div class="flex flex-col justify-between px-1.5 py-3 sm:px-5 sm:py-4 min-w-0 text-center sm:text-left">
+            <p class="text-[9.5px] sm:text-xs font-medium text-slate-500 leading-tight">Open / Pending</p>
+            <p class="mt-1 font-display text-lg sm:text-2xl font-bold text-slate-900 tabular-nums leading-none" data-testid="maint-stat-open">${stats.openCount}</p>
           </div>
-          <div class="px-5 py-4">
-            <p class="text-xs font-medium text-slate-500">In Progress</p>
-            <p class="mt-1 font-display text-2xl font-bold text-amber-700 tabular-nums">${stats.inProgressCount}</p>
+          <div class="flex flex-col justify-between px-1.5 py-3 sm:px-5 sm:py-4 min-w-0 text-center sm:text-left">
+            <p class="text-[9.5px] sm:text-xs font-medium text-slate-500 leading-tight">In Progress</p>
+            <p class="mt-1 font-display text-lg sm:text-2xl font-bold text-amber-700 tabular-nums leading-none">${stats.inProgressCount}</p>
           </div>
-          <div class="px-5 py-4">
-            <p class="text-xs font-medium text-slate-500">Resolved</p>
-            <p class="mt-1 font-display text-2xl font-bold text-[#137333] tabular-nums">${stats.resolvedCount}</p>
+          <div class="flex flex-col justify-between px-1.5 py-3 sm:px-5 sm:py-4 min-w-0 text-center sm:text-left">
+            <p class="text-[9.5px] sm:text-xs font-medium text-slate-500 leading-tight">Resolved</p>
+            <p class="mt-1 font-display text-lg sm:text-2xl font-bold text-[#137333] tabular-nums leading-none">${stats.resolvedCount}</p>
           </div>
         </div>
       </div>
@@ -122,7 +111,6 @@ export function renderMaintenanceTab(session) {
         <div class="pb-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 class="font-display text-lg font-bold text-slate-900">Submit Repair Request</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Select up to 3 category tags, choose an urgency level, and describe the issue clearly.</p>
           </div>
           <span class="font-mono text-xs text-slate-500 tabular-nums">${selectedTags.length}/3 tags selected</span>
         </div>
@@ -140,11 +128,11 @@ export function renderMaintenanceTab(session) {
 
         <form id="maint-form" class="mt-5 space-y-5" novalidate>
           <!-- Category Tags Picker -->
-          <fieldset class="space-y-2">
+          <fieldset class="space-y-2 min-w-0">
             <legend class="block text-xs font-semibold text-slate-700">
               Category Tags <span class="font-normal text-slate-500">(select 1–3 relevant repair areas)</span>
             </legend>
-            <div class="flex flex-wrap gap-2" role="group" aria-label="Repair category tags">
+            <div class="kh-maint-tags-scroll flex flex-nowrap items-center gap-2 overflow-x-auto overflow-y-hidden min-w-0" data-maint-tags-scroll="1" role="group" aria-label="Repair category tags">
               ${MAINTENANCE_CATEGORIES.map((cat) => {
                 const isSelected = selectedTags.includes(cat.id);
                 return `
@@ -167,9 +155,9 @@ export function renderMaintenanceTab(session) {
           </fieldset>
 
           <!-- Urgency Level Selector -->
-          <fieldset class="space-y-2">
+          <fieldset class="space-y-2 min-w-0">
             <legend class="block text-xs font-semibold text-slate-700">Urgency Level</legend>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5" role="group" aria-label="Urgency level">
+            <div class="grid grid-cols-4 gap-1.5 sm:gap-2.5 min-w-0" role="group" aria-label="Urgency level">
               ${URGENCY_LEVELS.map((u) => {
                 const active = selectedUrgency === u.id;
                 return `
@@ -177,13 +165,13 @@ export function renderMaintenanceTab(session) {
                     type="button"
                     data-maint-urgency="${esc(u.id)}"
                     aria-pressed="${active ? "true" : "false"}"
-                    class="min-h-[44px] rounded-xl border px-3.5 py-3 text-left transition cursor-pointer ${urgencyCardStyle(u.id, active)}"
+                    class="min-h-[44px] min-w-0 rounded-xl border px-1 py-2 sm:px-3.5 sm:py-3 text-center lg:text-left flex flex-col justify-between transition cursor-pointer ${urgencyCardStyle(u.id, active)}"
                   >
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="font-display text-sm font-bold">${esc(u.label)}</span>
-                      <span class="text-[11px] font-medium opacity-80 whitespace-nowrap">${active ? "Selected" : ""}</span>
+                    <div class="flex items-center justify-center lg:justify-between gap-1 sm:gap-2 min-w-0">
+                      <span class="font-display text-[10.5px] sm:text-sm font-bold leading-tight whitespace-nowrap">${esc(u.label)}</span>
+                      <span class="hidden lg:inline text-[11px] font-medium opacity-80 whitespace-nowrap">${active ? "Selected" : ""}</span>
                     </div>
-                    <p class="mt-1 text-xs opacity-85">${esc(u.sla)}</p>
+                    <p class="mt-1 text-[8.5px] sm:text-xs leading-tight opacity-85">${esc(u.sla)}</p>
                   </button>
                 `;
               }).join("")}

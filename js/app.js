@@ -236,6 +236,8 @@ export function render(options = {}) {
 /* ======================================================================
  * DOM EVENT BINDINGS
  * ==================================================================== */
+let maintTagsScrollLeft = 0;
+
 export function bindEvents() {
   // Login Form
   const loginRemember = document.getElementById("login-remember");
@@ -1083,6 +1085,16 @@ export function bindEvents() {
         showToast(state.utrFeedback.error, "error", { title: "Invalid UTR" });
         return render();
       }
+      if (!Number.isFinite(amt) || amt <= 0) {
+        state.utrFeedback.error = "Please enter a valid amount paid.";
+        showToast(state.utrFeedback.error, "error", { title: "Amount Required" });
+        return render();
+      }
+      if (!String(mode || "").trim()) {
+        state.utrFeedback.error = "Please select a payment mode.";
+        showToast(state.utrFeedback.error, "error", { title: "Payment Mode Required" });
+        return render();
+      }
       if (state.allUtrNumbers.some((x) => x.replace(/\s+/g, "").toUpperCase() === utr)) {
         state.utrFeedback.error = `Duplicate UTR detected: ${utr} already submitted.`;
         showToast(state.utrFeedback.error, "error", { title: "Duplicate UTR" });
@@ -1164,9 +1176,43 @@ export function bindEvents() {
     })
   );
 
+  const maintTagsScroller = document.querySelector("[data-maint-tags-scroll='1']");
+  if (maintTagsScroller) {
+    if (maintTagsScrollLeft > 0) {
+      maintTagsScroller.scrollLeft = maintTagsScrollLeft;
+    }
+    maintTagsScroller.addEventListener(
+      "scroll",
+      () => {
+        maintTagsScrollLeft = maintTagsScroller.scrollLeft;
+      },
+      { passive: true }
+    );
+    maintTagsScroller.addEventListener(
+      "wheel",
+      (e) => {
+        const maxScroll = maintTagsScroller.scrollWidth - maintTagsScroller.clientWidth;
+        if (maxScroll <= 0) return;
+        if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        const unit =
+          e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? maintTagsScroller.clientWidth : 1;
+        const delta = e.deltaY * unit;
+        if (delta === 0) return;
+        const atStart = maintTagsScroller.scrollLeft <= 1 && delta < 0;
+        const atEnd = maintTagsScroller.scrollLeft >= maxScroll - 1 && delta > 0;
+        if (atStart || atEnd) return;
+        e.preventDefault();
+        maintTagsScroller.scrollLeft += delta;
+        maintTagsScrollLeft = maintTagsScroller.scrollLeft;
+      },
+      { passive: false }
+    );
+  }
+
   document.querySelectorAll("[data-maint-category]").forEach((btn) =>
     btn.addEventListener("click", () => {
       syncMaintDraftInputs();
+      if (maintTagsScroller) maintTagsScrollLeft = maintTagsScroller.scrollLeft;
       state.maintDraft.categoryTags = toggleCategoryTagSelection(
         state.maintDraft.categoryTags,
         btn.dataset.maintCategory,

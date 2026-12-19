@@ -1229,3 +1229,17 @@ html[data-theme="dark"] [data-testid="payment-history-view"] .kh-ph-table-scroll
 html[data-theme="dark"] [data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar-thumb {
   background: #64748b;
 }
+
+/* Single-line horizontal scroll for Maintenance Category Tags (scrollbar hidden) */
+.kh-maint-tags-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+.kh-maint-tags-scroll::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}

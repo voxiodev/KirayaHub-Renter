@@ -507,12 +507,6 @@ export function renderActiveTab() {
             <section class="kh-card bg-white border border-slate-200/80 overflow-hidden">
               ${state.loadingWorkspace ? `<div class="p-8 text-center text-sm text-slate-500">Syncing your latest billing statement...</div>` : billingSummaryInner}
             </section>
-            <div class="mt-3 flex items-center justify-between gap-2 px-1">
-              <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-medium text-slate-600 shadow-xs">
-                Due Date: ${esc(dueDateStr)} &middot; Auto-verified
-              </span>
-              <button type="button" data-action="refresh-ws" class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-[#0F4C4C] cursor-pointer">Refresh</button>
-            </div>
           </div>
         </div>
 
@@ -747,25 +741,25 @@ export function renderActiveTab() {
           ${state.utrFeedback.success ? `<div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">${esc(state.utrFeedback.success)}</div>` : ""}
           <form id="utr-form" class="mt-4 space-y-4">
             <div>
-              <label for="utr-num" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">UTR / Transaction Number (12–22 digits)</label>
-              <input id="utr-num" type="text" maxlength="22" required placeholder="e.g. 634018294710" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-[#0F4C4C] focus:outline-none focus:ring-2 focus:ring-[#0F4C4C]/15" />
+              <label for="utr-num" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">UTR / Transaction Number (12–22 digits) <span class="text-red-500" aria-hidden="true">*</span></label>
+              <input id="utr-num" type="text" maxlength="22" required aria-required="true" placeholder="e.g. 634018294710" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-[#0F4C4C] focus:outline-none focus:ring-2 focus:ring-[#0F4C4C]/15" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label for="utr-amt" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Amount Paid (₹)</label>
-                <input id="utr-amt" type="number" min="1" step="any" required value="${dueAmt > 0 ? dueAmt : ""}" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-[#0F4C4C] focus:outline-none focus:ring-2 focus:ring-[#0F4C4C]/15" />
+                <label for="utr-amt" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Amount Paid (₹) <span class="text-red-500" aria-hidden="true">*</span></label>
+                <input id="utr-amt" type="number" min="1" step="any" required aria-required="true" value="${dueAmt > 0 ? dueAmt : ""}" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm focus:border-[#0F4C4C] focus:outline-none focus:ring-2 focus:ring-[#0F4C4C]/15" />
               </div>
               <div>
-                <label for="utr-mode" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Payment Mode</label>
-                <select id="utr-mode" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-[#0F4C4C] focus:outline-none focus:ring-2 focus:ring-[#0F4C4C]/15">
+                <label for="utr-mode" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Payment Mode <span class="text-red-500" aria-hidden="true">*</span></label>
+                <select id="utr-mode" required aria-required="true" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-[#0F4C4C] focus:outline-none focus:ring-2 focus:ring-[#0F4C4C]/15">
                   <option>UPI</option><option>GPay</option><option>PhonePe</option><option>Paytm</option><option>BHIM</option><option>Bank Transfer</option>
                 </select>
               </div>
             </div>
             <div>
-              <label for="utr-file" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Upload Payment Screenshot</label>
+              <label for="utr-file" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Upload Payment Screenshot <span class="text-red-500" aria-hidden="true">*</span></label>
               <div class="rounded-xl border border-dashed border-slate-300 bg-[#F3F6F8] p-3.5">
-                <input id="utr-file" type="file" accept="image/*" required class="w-full text-sm text-slate-600" />
+                <input id="utr-file" type="file" accept="image/*" required aria-required="true" class="w-full text-sm text-slate-600" />
               </div>
             </div>
             <button type="submit" ${state.utrFeedback.busy ? "disabled" : ""} class="w-full rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-sm py-3 px-4 cursor-pointer transition">
