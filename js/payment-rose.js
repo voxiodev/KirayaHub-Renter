@@ -761,6 +761,7 @@ const roseTransitionTracker = {
   lastSnapshot: null,
   activeCelebration: null,
   cleanups: [],
+  mountedCards: new Set(),
 };
 
 export function loadCelebratedRoseKeys() {
@@ -792,6 +793,7 @@ export function cleanupPaymentRoseEffects() {
     } catch (_) {}
   });
   roseTransitionTracker.cleanups = [];
+  roseTransitionTracker.mountedCards.clear();
 }
 
 export function resetPaymentRoseTransitionState() {
@@ -1060,18 +1062,47 @@ export function attachRoseCardEffects(card, transition) {
 }
 
 export function mountPaymentRoseEffects() {
-  cleanupPaymentRoseEffects();
-  if (!state.session || state.activeTab !== "dashboard") return;
+  if (!state.session || state.activeTab !== "dashboard") {
+    cleanupPaymentRoseEffects();
+    return;
+  }
 
   const cards = Array.from(document.querySelectorAll('[data-payment-rose-card="true"]'));
-  if (!cards.length) return;
+  if (!cards.length) {
+    cleanupPaymentRoseEffects();
+    return;
+  }
 
   const latest = state.bills[0] || null;
   const rose = computePaymentRoseState(latest);
   const billKey = buildRoseBillKey(latest);
+  const visibleCards = cards.filter((card) => card.offsetWidth > 0 && card.offsetHeight > 0);
+  if (!visibleCards.length) {
+    cleanupPaymentRoseEffects();
+    return;
+  }
+
+  const prev = roseTransitionTracker.lastSnapshot;
+  const snapshotUnchanged =
+    prev &&
+    prev.billKey === billKey &&
+    prev.stage === rose.stage &&
+    prev.barPercent === rose.barPercent &&
+    prev.paidAmount === rose.paidAmount;
+  const sameMountedCards =
+    snapshotUnchanged &&
+    roseTransitionTracker.mountedCards.size === visibleCards.length &&
+    visibleCards.every((card) => roseTransitionTracker.mountedCards.has(card) && card.isConnected);
+
+  if (sameMountedCards) {
+    return;
+  }
+
+  cleanupPaymentRoseEffects();
+
   const celebratedKeys = loadCelebratedRoseKeys();
   const transition = evaluateRoseTransition(
-    roseTransitionTracker.lastSnapshot,
+    prev,
     rose,
     billKey,
     celebratedKeys
@@ -1083,9 +1114,6 @@ export function mountPaymentRoseEffects() {
     barPercent: rose.barPercent,
     paidAmount: rose.paidAmount,
   };
-
-  const visibleCards = cards.filter((card) => card.offsetWidth > 0 && card.offsetHeight > 0);
-  if (!visibleCards.length) return;
 
   let effectiveTransition = transition;
   const nowMs = Date.now();
@@ -1114,6 +1142,7 @@ export function mountPaymentRoseEffects() {
   }
 
   visibleCards.forEach((card) => {
+    roseTransitionTracker.mountedCards.add(card);
     attachRoseCardEffects(card, effectiveTransition);
   });
 }

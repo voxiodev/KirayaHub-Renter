@@ -78,6 +78,7 @@ import {
   renderPortal,
   renderForgotPasswordPanelHtml,
 } from "./views.js";
+import { morphElementTree } from "./dom-morph.js";
 import { matchLoginAccount } from "./login-helpers.js";
 import {
   FORGOT_PASSWORD_MESSAGES,
@@ -198,7 +199,44 @@ function handleReceiptDownload(billId, mode = "html") {
 /* ======================================================================
  * APPLICATION RENDER ORCHESTRATOR
  * ==================================================================== */
+let syncRenderRafId = 0;
+let syncRenderTimerId = 0;
+let wasChatOpen = false;
+let lastChatScrollCount = 0;
+let eventsAbortController = null;
+let fpAbortController = null;
+
+function cancelScheduledSyncRender() {
+  if (syncRenderRafId && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(syncRenderRafId);
+  }
+  if (syncRenderTimerId) {
+    clearTimeout(syncRenderTimerId);
+  }
+  syncRenderRafId = 0;
+  syncRenderTimerId = 0;
+}
+
+export function scheduleSyncRender() {
+  if (syncRenderRafId || syncRenderTimerId) return;
+  const flush = () => {
+    syncRenderRafId = 0;
+    syncRenderTimerId = 0;
+    render({ historyMode: "skip" });
+  };
+  if (
+    typeof requestAnimationFrame === "function" &&
+    typeof document !== "undefined" &&
+    !document.hidden
+  ) {
+    syncRenderRafId = requestAnimationFrame(flush);
+  } else {
+    syncRenderTimerId = window.setTimeout(flush, 16);
+  }
+}
+
 export function render(options = {}) {
+  cancelScheduledSyncRender();
   const historyMode = options?.historyMode || "auto";
   if (state.session) {
     state.activeTab = normalizePortalTab(state.activeTab, "dashboard");
@@ -210,27 +248,39 @@ export function render(options = {}) {
   }
   const root = document.getElementById("app");
   if (!root) return;
-  unmountMeterConsumptionChart();
-  root.innerHTML = state.session ? renderPortal() : renderLogin();
+  const shouldKeepMeterChart = Boolean(state.session && state.activeTab === "upload-photo");
+  if (!shouldKeepMeterChart) {
+    unmountMeterConsumptionChart();
+  }
+  const nextHtml = state.session ? renderPortal() : renderLogin();
+  morphElementTree(root, nextHtml);
   bindEvents();
   mountPaymentRoseEffects();
-  if (state.session && state.activeTab === "upload-photo") {
+  if (shouldKeepMeterChart) {
     mountMeterConsumptionChart("kh-meter-trend-chart-root", state.bills);
   }
 
-  // Render QR canvases if visible
+  // Render QR canvases if visible and URI changed
   ["upi-qr-canvas", "receipt-qr-canvas"].forEach((id) => {
     const canvas = document.getElementById(id);
     if (canvas && canvas.dataset.upiUri && window.QRCode) {
-      window.QRCode.toCanvas(canvas, canvas.dataset.upiUri, {
-        width: id === "upi-qr-canvas" ? 200 : 164,
-        margin: 1,
-      });
+      if (canvas.__renderedUpiUri !== canvas.dataset.upiUri) {
+        canvas.__renderedUpiUri = canvas.dataset.upiUri;
+        window.QRCode.toCanvas(canvas, canvas.dataset.upiUri, {
+          width: id === "upi-qr-canvas" ? 200 : 164,
+          margin: 1,
+        });
+      }
     }
   });
 
+  const isChatOpen = Boolean(state.session && state.chatOpen);
   const chatBox = document.getElementById("chat-scroll-box");
-  if (chatBox) chatBox.scrollTop = chatBox.scrollHeight;
+  if (chatBox && (!wasChatOpen || state.chatMessages.length !== lastChatScrollCount)) {
+    chatBox.scrollTop = chatBox.scrollHeight;
+  }
+  wasChatOpen = isChatOpen;
+  lastChatScrollCount = isChatOpen ? state.chatMessages.length : 0;
 }
 
 /* ======================================================================
@@ -239,17 +289,31 @@ export function render(options = {}) {
 let maintTagsScrollLeft = 0;
 
 export function bindEvents() {
+  if (fpAbortController) {
+    fpAbortController.abort();
+    fpAbortController = null;
+  }
+  if (eventsAbortController) {
+    eventsAbortController.abort();
+  }
+  eventsAbortController = new AbortController();
+  const { signal } = eventsAbortController;
+  const onEl = (el, evt, handler, opts) => {
+    if (!el) return;
+    el.addEventListener(evt, handler, { ...(opts || {}), signal });
+  };
+
   // Login Form
   const loginRemember = document.getElementById("login-remember");
   if (loginRemember) {
-    loginRemember.addEventListener("change", () => {
+    onEl(loginRemember, "change", () => {
       state.rememberMe = Boolean(loginRemember.checked);
     });
   }
 
   const loginForm = document.getElementById("login-form");
   if (loginForm) {
-    loginForm.addEventListener("submit", async (e) => {
+    onEl(loginForm, "submit", async (e) => {
       e.preventDefault();
       const rawUser = document.getElementById("login-user").value.trim();
       const p = document.getElementById("login-pass").value;
@@ -330,7 +394,7 @@ export function bindEvents() {
 
   const toggleLoginPass = document.getElementById("toggle-login-pass");
   if (toggleLoginPass) {
-    toggleLoginPass.addEventListener("click", () => {
+    onEl(toggleLoginPass, "click", () => {
       state.showPass = !state.showPass;
       const passInput = document.getElementById("login-pass");
       if (passInput) {
@@ -533,9 +597,19 @@ export function bindEvents() {
   };
 
   const bindForgotPasswordEvents = () => {
+    if (fpAbortController) {
+      fpAbortController.abort();
+    }
+    fpAbortController = new AbortController();
+    const fpSignal = fpAbortController.signal;
+    const onFp = (el, evt, handler) => {
+      if (!el) return;
+      el.addEventListener(evt, handler, { signal: fpSignal });
+    };
+
     const closeBtn = document.getElementById("fp-close-btn");
     if (closeBtn) {
-      closeBtn.addEventListener("click", () => {
+      onFp(closeBtn, "click", () => {
         resetForgotPassState(false);
         syncForgotPassSlot();
       });
@@ -543,12 +617,12 @@ export function bindEvents() {
 
     const fpEmail = document.getElementById("fp-email");
     if (fpEmail) {
-      fpEmail.addEventListener("input", () => {
+      onFp(fpEmail, "input", () => {
         if (!state.forgotPass.emailLocked) {
           state.forgotPass.email = fpEmail.value;
         }
       });
-      fpEmail.addEventListener("keydown", (ev) => {
+      onFp(fpEmail, "keydown", (ev) => {
         if (ev.key === "Enter") {
           ev.preventDefault();
           void handleSendResetOtp();
@@ -558,25 +632,25 @@ export function bindEvents() {
 
     const sendOtpBtn = document.getElementById("fp-send-otp-btn");
     if (sendOtpBtn) {
-      sendOtpBtn.addEventListener("click", () => {
+      onFp(sendOtpBtn, "click", () => {
         void handleSendResetOtp();
       });
     }
 
     const resendOtpBtn = document.getElementById("fp-resend-otp-btn");
     if (resendOtpBtn) {
-      resendOtpBtn.addEventListener("click", () => {
+      onFp(resendOtpBtn, "click", () => {
         void handleSendResetOtp();
       });
     }
 
     const fpOtp = document.getElementById("fp-otp");
     if (fpOtp) {
-      fpOtp.addEventListener("input", () => {
+      onFp(fpOtp, "input", () => {
         fpOtp.value = fpOtp.value.replace(/\D+/g, "").slice(0, 6);
         state.forgotPass.otp = fpOtp.value;
       });
-      fpOtp.addEventListener("keydown", (ev) => {
+      onFp(fpOtp, "keydown", (ev) => {
         if (ev.key === "Enter") {
           ev.preventDefault();
           void handleVerifyResetOtp();
@@ -586,7 +660,7 @@ export function bindEvents() {
 
     const verifyOtpBtn = document.getElementById("fp-verify-otp-btn");
     if (verifyOtpBtn) {
-      verifyOtpBtn.addEventListener("click", () => {
+      onFp(verifyOtpBtn, "click", () => {
         void handleVerifyResetOtp();
       });
     }
@@ -594,7 +668,7 @@ export function bindEvents() {
 
   const forgotPassHelpBtn = document.getElementById("forgot-pass-help-btn");
   if (forgotPassHelpBtn) {
-    forgotPassHelpBtn.addEventListener("click", () => {
+    onEl(forgotPassHelpBtn, "click", () => {
       const nextOpen = !state.forgotPass?.open;
       resetForgotPassState(nextOpen);
       syncForgotPassSlot();
@@ -609,7 +683,7 @@ export function bindEvents() {
 
   // Tab Switching
   document.querySelectorAll("[data-tab]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.activeTab = btn.dataset.tab;
       state.mobileMenuOpen = false;
       state.passwordFeedback = { error: "", success: "", busy: false };
@@ -622,7 +696,7 @@ export function bindEvents() {
 
   // Quick Actions
   document.querySelectorAll("[data-action]").forEach((btn) =>
-    btn.addEventListener("click", (ev) => {
+    onEl(btn, "click", (ev) => {
       const act = btn.dataset.action;
       if (act === "logout") forceLogout("", { clearRemote: true, notifyLogout: true });
       if (act === "refresh-ws") refreshAppsScriptData({ notify: true });
@@ -795,7 +869,7 @@ export function bindEvents() {
 
   // Overlays Close
   document.querySelectorAll("[data-close-overlay]").forEach((el) =>
-    el.addEventListener("click", () => {
+    onEl(el, "click", () => {
       const t = el.dataset.closeOverlay;
       if (t === "receipt") state.selectedReceipt = null;
       if (t === "chat") state.chatOpen = false;
@@ -823,7 +897,7 @@ export function bindEvents() {
 
   // Open Receipt
   document.querySelectorAll("[data-open-receipt]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.selectedReceipt = state.bills.find((b) => String(b.id) === btn.dataset.openReceipt) || null;
       render();
     })
@@ -831,17 +905,17 @@ export function bindEvents() {
 
   // Download & Print Receipt (tracks in Payment History -> Downloaded Receipts)
   document.querySelectorAll("[data-download-receipt]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       handleReceiptDownload(btn.dataset.downloadReceipt, "html");
     })
   );
   document.querySelectorAll("[data-print-receipt]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       handleReceiptDownload(btn.dataset.printReceipt, "print");
     })
   );
   document.querySelectorAll("[data-remove-download-log]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.downloadedReceipts = removeDownloadedReceiptEntry(
         state.downloadedReceipts,
         btn.dataset.removeDownloadLog
@@ -854,7 +928,7 @@ export function bindEvents() {
 
   // Payment History View Switcher & Filters
   document.querySelectorAll("[data-ph-view]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       const next = btn.dataset.phView === "downloads" ? "downloads" : "transactions";
       if (state.paymentHistoryView !== next) {
         state.paymentHistoryView = next;
@@ -863,19 +937,19 @@ export function bindEvents() {
     })
   );
   document.querySelectorAll("[data-ph-filter-status]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.paymentHistoryFilters.status = btn.dataset.phFilterStatus || "all";
       render({ historyMode: "skip" });
     })
   );
   const phSearch = document.getElementById("ph-search");
   if (phSearch) {
-    phSearch.addEventListener("input", () => {
+    onEl(phSearch, "input", () => {
       const pos = phSearch.selectionStart ?? phSearch.value.length;
       state.paymentHistoryFilters.search = phSearch.value;
       render({ historyMode: "skip" });
       const nextEl = document.getElementById("ph-search");
-      if (nextEl) {
+      if (nextEl && document.activeElement !== nextEl) {
         nextEl.focus();
         try {
           nextEl.setSelectionRange(pos, pos);
@@ -885,20 +959,20 @@ export function bindEvents() {
   }
   const phKind = document.getElementById("ph-filter-kind");
   if (phKind) {
-    phKind.addEventListener("change", () => {
+    onEl(phKind, "change", () => {
       state.paymentHistoryFilters.kind = phKind.value || "all";
       render({ historyMode: "skip" });
     });
   }
   const phMode = document.getElementById("ph-filter-mode");
   if (phMode) {
-    phMode.addEventListener("change", () => {
+    onEl(phMode, "change", () => {
       state.paymentHistoryFilters.mode = phMode.value || "all";
       render({ historyMode: "skip" });
     });
   }
   document.querySelectorAll("[data-ph-clear-filters]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.paymentHistoryFilters = { status: "all", kind: "all", mode: "all", search: "" };
       render({ historyMode: "skip" });
     })
@@ -906,7 +980,7 @@ export function bindEvents() {
 
   // Zoom Lightbox
   document.querySelectorAll("[data-zoom-src]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       let fallbacks = [];
       if (btn.dataset.zoomFallbacks) {
         try {
@@ -924,7 +998,7 @@ export function bindEvents() {
 
   // Resilient Google Drive Chat & Lightbox Image Fallback Loader
   document.querySelectorAll('img[data-chat-img="1"]').forEach((imgEl) => {
-    imgEl.addEventListener("error", () => {
+    onEl(imgEl, "error", () => {
       let urls = [];
       try {
         urls = JSON.parse(imgEl.dataset.fallbacks || "[]");
@@ -941,7 +1015,7 @@ export function bindEvents() {
         if (fallbackNotice) fallbackNotice.classList.remove("hidden");
       }
     });
-    imgEl.addEventListener("load", () => {
+    onEl(imgEl, "load", () => {
       const box = document.getElementById("chat-scroll-box");
       if (box) box.scrollTop = box.scrollHeight;
     });
@@ -949,7 +1023,7 @@ export function bindEvents() {
 
   // Copy UPI
   document.querySelectorAll("[data-copy-upi]").forEach((btn) =>
-    btn.addEventListener("click", async () => {
+    onEl(btn, "click", async () => {
       try {
         await navigator.clipboard.writeText(btn.dataset.copyUpi);
         btn.textContent = "Copied";
@@ -963,7 +1037,7 @@ export function bindEvents() {
 
   // Copy Generic Text (e.g. Payable Amount in UPI Pay Modal)
   document.querySelectorAll("[data-copy-text]").forEach((btn) =>
-    btn.addEventListener("click", async () => {
+    onEl(btn, "click", async () => {
       const label = btn.dataset.copyLabel || "Text";
       const orig = btn.textContent;
       try {
@@ -979,12 +1053,12 @@ export function bindEvents() {
 
   // Meter Photo Capture & Upload
   document.querySelectorAll("[data-trigger-meter]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       document.querySelector(`[data-meter-input="${btn.dataset.triggerMeter}"]`)?.click();
     })
   );
   document.querySelectorAll("[data-meter-input]").forEach((inp) =>
-    inp.addEventListener("change", async () => {
+    onEl(inp, "change", async () => {
       const file = inp.files?.[0];
       if (!file || !state.session) return;
       const cat = inp.dataset.meterInput;
@@ -1072,7 +1146,7 @@ export function bindEvents() {
   // UTR Payment Submit
   const utrForm = document.getElementById("utr-form");
   if (utrForm) {
-    utrForm.addEventListener("submit", async (e) => {
+    onEl(utrForm, "submit", async (e) => {
       e.preventDefault();
       const utr = document.getElementById("utr-num").value.replace(/\s+/g, "").toUpperCase();
       const amt = Number(document.getElementById("utr-amt").value);
@@ -1143,6 +1217,7 @@ export function bindEvents() {
           state.myUtrs = res.data.filter((u) => matchUid(u.uniqueId, s.uniqueId));
         }
         state.utrFeedback = { error: "", success: `UTR ${utr} submitted for Admin verification.`, busy: false };
+        utrForm.reset();
         showToast(state.utrFeedback.success, "success", { title: "Payment Submitted" });
       } catch (err) {
         const safeErr = sanitizeUserFacingMessage(err?.message, "Submission failed. Please try again.");
@@ -1164,7 +1239,7 @@ export function bindEvents() {
   };
 
   document.querySelectorAll("[data-maint-focus-form]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       const formEl = document.getElementById("maint-form");
       if (formEl) {
         formEl.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1178,17 +1253,19 @@ export function bindEvents() {
 
   const maintTagsScroller = document.querySelector("[data-maint-tags-scroll='1']");
   if (maintTagsScroller) {
-    if (maintTagsScrollLeft > 0) {
+    if (maintTagsScrollLeft > 0 && maintTagsScroller.scrollLeft !== maintTagsScrollLeft) {
       maintTagsScroller.scrollLeft = maintTagsScrollLeft;
     }
-    maintTagsScroller.addEventListener(
+    onEl(
+      maintTagsScroller,
       "scroll",
       () => {
         maintTagsScrollLeft = maintTagsScroller.scrollLeft;
       },
       { passive: true }
     );
-    maintTagsScroller.addEventListener(
+    onEl(
+      maintTagsScroller,
       "wheel",
       (e) => {
         const maxScroll = maintTagsScroller.scrollWidth - maintTagsScroller.clientWidth;
@@ -1210,7 +1287,7 @@ export function bindEvents() {
   }
 
   document.querySelectorAll("[data-maint-category]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       syncMaintDraftInputs();
       if (maintTagsScroller) maintTagsScrollLeft = maintTagsScroller.scrollLeft;
       state.maintDraft.categoryTags = toggleCategoryTagSelection(
@@ -1224,7 +1301,7 @@ export function bindEvents() {
   );
 
   document.querySelectorAll("[data-maint-urgency]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       syncMaintDraftInputs();
       state.maintDraft.urgency = normalizeUrgencyLevel(btn.dataset.maintUrgency);
       state.maintFeedback.priority = state.maintDraft.urgency;
@@ -1237,11 +1314,11 @@ export function bindEvents() {
     const el = document.getElementById(id);
     if (!el) return;
     const evt = el.tagName === "SELECT" ? "change" : "input";
-    el.addEventListener(evt, syncMaintDraftInputs);
+    onEl(el, evt, syncMaintDraftInputs);
   });
 
   document.querySelectorAll("[data-maint-reset]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.maintDraft = {
         title: "",
         categoryTags: ["Plumbing & Water"],
@@ -1250,24 +1327,25 @@ export function bindEvents() {
         description: "",
       };
       state.maintFeedback = { error: "", success: "", busy: false, priority: "Normal" };
+      document.getElementById("maint-form")?.reset();
       render({ historyMode: "skip" });
     })
   );
 
   document.querySelectorAll("[data-maint-filter-status]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.maintFilters.status = btn.dataset.maintFilterStatus || "all";
       render({ historyMode: "skip" });
     })
   );
   const maintSearch = document.getElementById("maint-search");
   if (maintSearch) {
-    maintSearch.addEventListener("input", () => {
+    onEl(maintSearch, "input", () => {
       const pos = maintSearch.selectionStart ?? maintSearch.value.length;
       state.maintFilters.search = maintSearch.value;
       render({ historyMode: "skip" });
       const nextEl = document.getElementById("maint-search");
-      if (nextEl) {
+      if (nextEl && document.activeElement !== nextEl) {
         nextEl.focus();
         try {
           nextEl.setSelectionRange(pos, pos);
@@ -1277,27 +1355,27 @@ export function bindEvents() {
   }
   const maintFilterUrgency = document.getElementById("maint-filter-urgency");
   if (maintFilterUrgency) {
-    maintFilterUrgency.addEventListener("change", () => {
+    onEl(maintFilterUrgency, "change", () => {
       state.maintFilters.urgency = maintFilterUrgency.value || "all";
       render({ historyMode: "skip" });
     });
   }
   const maintFilterCategory = document.getElementById("maint-filter-category");
   if (maintFilterCategory) {
-    maintFilterCategory.addEventListener("change", () => {
+    onEl(maintFilterCategory, "change", () => {
       state.maintFilters.category = maintFilterCategory.value || "all";
       render({ historyMode: "skip" });
     });
   }
   const maintSort = document.getElementById("maint-sort");
   if (maintSort) {
-    maintSort.addEventListener("change", () => {
+    onEl(maintSort, "change", () => {
       state.maintFilters.sortBy = maintSort.value || "newest";
       render({ historyMode: "skip" });
     });
   }
   document.querySelectorAll("[data-maint-clear-filters]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       state.maintFilters = {
         status: "all",
         urgency: "all",
@@ -1311,7 +1389,7 @@ export function bindEvents() {
 
   const maintForm = document.getElementById("maint-form");
   if (maintForm) {
-    maintForm.addEventListener("submit", async (e) => {
+    onEl(maintForm, "submit", async (e) => {
       e.preventDefault();
       syncMaintDraftInputs();
       const validation = validateMaintenanceDraft(state.maintDraft);
@@ -1385,6 +1463,7 @@ export function bindEvents() {
           busy: false,
           priority: "Normal",
         };
+        maintForm.reset();
         showToast(state.maintFeedback.success, "success", { title: "Ticket Submitted" });
       } catch (err) {
         const safeErr = sanitizeUserFacingMessage(err?.message, "Failed to log request. Please try again.");
@@ -1405,7 +1484,7 @@ export function bindEvents() {
   const chatAttachBtn = document.getElementById("chat-attach-btn");
   const chatFile = document.getElementById("chat-file");
   if (chatForm) {
-    chatForm.addEventListener("submit", async (e) => {
+    onEl(chatForm, "submit", async (e) => {
       e.preventDefault();
       const inp = document.getElementById("chat-input");
       const val = inp.value.trim();
@@ -1415,8 +1494,8 @@ export function bindEvents() {
     });
   }
   if (chatAttachBtn && chatFile) {
-    chatAttachBtn.addEventListener("click", () => chatFile.click());
-    chatFile.addEventListener("change", async () => {
+    onEl(chatAttachBtn, "click", () => chatFile.click());
+    onEl(chatFile, "change", async () => {
       if (chatFile.files?.[0]) {
         const inp = document.getElementById("chat-input");
         const txt = inp?.value.trim() || "";
@@ -1430,7 +1509,7 @@ export function bindEvents() {
 
   // Manage My Profile Actions (Change Name, Email, Password, Theme)
   document.querySelectorAll("[data-profile-action]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       const target = btn.dataset.profileAction;
       const nextAction = state.profileAction === target ? "" : target;
       state.profileAction = nextAction;
@@ -1480,7 +1559,7 @@ export function bindEvents() {
   );
 
   document.querySelectorAll("[data-select-theme]").forEach((btn) =>
-    btn.addEventListener("click", () => {
+    onEl(btn, "click", () => {
       const chosen = btn.dataset.selectTheme || "light";
       state.theme = chosen;
       applyTheme(chosen);
@@ -1497,7 +1576,7 @@ export function bindEvents() {
 
   const mpNameForm = document.getElementById("mp-name-form");
   if (mpNameForm) {
-    mpNameForm.addEventListener("submit", async (e) => {
+    onEl(mpNameForm, "submit", async (e) => {
       e.preventDefault();
       if (!state.session) return;
       const newName = document.getElementById("mp-name-input").value.trim();
@@ -1555,7 +1634,7 @@ export function bindEvents() {
 
     ["mp-details-name-input", "mp-email-input"].forEach((id) => {
       const el = document.getElementById(id);
-      if (el) el.addEventListener("input", syncDetailsDraft);
+      if (el) onEl(el, "input", syncDetailsDraft);
     });
 
     const mobileInputEl = document.getElementById("mp-details-mobile-input");
@@ -1593,10 +1672,10 @@ export function bindEvents() {
           } catch (_) {}
         }, 0);
       };
-      mobileInputEl.addEventListener("focus", guardSelection);
-      mobileInputEl.addEventListener("click", guardSelection);
+      onEl(mobileInputEl, "focus", guardSelection);
+      onEl(mobileInputEl, "click", guardSelection);
 
-      mobileInputEl.addEventListener("keydown", (ev) => {
+      onEl(mobileInputEl, "keydown", (ev) => {
         const start = mobileInputEl.selectionStart ?? mobileInputEl.value.length;
         const end = mobileInputEl.selectionEnd ?? start;
 
@@ -1650,7 +1729,7 @@ export function bindEvents() {
         }
       });
 
-      mobileInputEl.addEventListener("paste", (ev) => {
+      onEl(mobileInputEl, "paste", (ev) => {
         ev.preventDefault();
         const pasted = ev.clipboardData?.getData("text") || "";
         const start = Math.max(prefixLen, mobileInputEl.selectionStart ?? mobileInputEl.value.length);
@@ -1660,7 +1739,7 @@ export function bindEvents() {
         applyPrefixedValue(nextRaw, enforceMobilePrefix91(nextRaw).length);
       });
 
-      mobileInputEl.addEventListener("input", () => {
+      onEl(mobileInputEl, "input", () => {
         const curStart = mobileInputEl.selectionStart ?? mobileInputEl.value.length;
         const beforeVal = mobileInputEl.value;
         const nextVal = enforceMobilePrefix91(beforeVal);
@@ -1820,11 +1899,11 @@ export function bindEvents() {
 
     const mpEmailOtpInput = document.getElementById("mp-email-otp-input");
     if (mpEmailOtpInput) {
-      mpEmailOtpInput.addEventListener("input", () => {
+      onEl(mpEmailOtpInput, "input", () => {
         mpEmailOtpInput.value = mpEmailOtpInput.value.replace(/\D+/g, "").slice(0, 6);
         state.emailChangeOtp.otp = mpEmailOtpInput.value;
       });
-      mpEmailOtpInput.addEventListener("keydown", (ev) => {
+      onEl(mpEmailOtpInput, "keydown", (ev) => {
         if (ev.key === "Enter") {
           ev.preventDefault();
           void verifyAndSaveEmailOtp();
@@ -1834,14 +1913,14 @@ export function bindEvents() {
 
     const verifyEmailOtpBtn = document.getElementById("mp-verify-email-otp-btn");
     if (verifyEmailOtpBtn) {
-      verifyEmailOtpBtn.addEventListener("click", () => {
+      onEl(verifyEmailOtpBtn, "click", () => {
         void verifyAndSaveEmailOtp();
       });
     }
 
     const resendEmailOtpBtn = document.getElementById("mp-resend-email-otp-btn");
     if (resendEmailOtpBtn) {
-      resendEmailOtpBtn.addEventListener("click", async () => {
+      onEl(resendEmailOtpBtn, "click", async () => {
         if (!state.session || !state.emailChangeOtp?.pending || state.emailChangeOtp.busy) return;
         syncDetailsDraft();
         state.profileFeedback = { error: "", success: "", busy: true };
@@ -1863,7 +1942,7 @@ export function bindEvents() {
 
     const cancelEmailOtpBtn = document.getElementById("mp-cancel-email-otp-btn");
     if (cancelEmailOtpBtn) {
-      cancelEmailOtpBtn.addEventListener("click", () => {
+      onEl(cancelEmailOtpBtn, "click", () => {
         state.emailChangeOtp = {
           pending: false,
           targetEmail: "",
@@ -1878,7 +1957,7 @@ export function bindEvents() {
       });
     }
 
-    mpEmailForm.addEventListener("submit", async (e) => {
+    onEl(mpEmailForm, "submit", async (e) => {
       e.preventDefault();
       if (!state.session) return;
       syncDetailsDraft();
@@ -2053,33 +2132,33 @@ export function bindEvents() {
 
   [cpCurrentEl, cpNewEl, cpConfirmEl].forEach((el) => {
     if (el) {
-      el.addEventListener("input", syncChangePasswordLiveState);
+      onEl(el, "input", syncChangePasswordLiveState);
     }
   });
 
   if (cpToggleCurrent) {
-    cpToggleCurrent.addEventListener("click", () => {
+    onEl(cpToggleCurrent, "click", () => {
       state.passwordDraft = togglePasswordVisibilityField(state.passwordDraft, "current");
       syncChangePasswordVisibilityDom();
     });
   }
 
   if (cpToggleNew) {
-    cpToggleNew.addEventListener("click", () => {
+    onEl(cpToggleNew, "click", () => {
       state.passwordDraft = togglePasswordVisibilityField(state.passwordDraft, "new");
       syncChangePasswordVisibilityDom();
     });
   }
 
   if (cpToggleConfirm) {
-    cpToggleConfirm.addEventListener("click", () => {
+    onEl(cpToggleConfirm, "click", () => {
       state.passwordDraft = togglePasswordVisibilityField(state.passwordDraft, "confirm");
       syncChangePasswordVisibilityDom();
     });
   }
 
   if (cpToggleShow) {
-    cpToggleShow.addEventListener("change", () => {
+    onEl(cpToggleShow, "change", () => {
       const checked = Boolean(cpToggleShow.checked);
       state.passwordDraft = {
         ...(state.passwordDraft || createInitialPasswordDraft()),
@@ -2095,7 +2174,7 @@ export function bindEvents() {
   const cpForm = document.getElementById("change-password-form");
   if (cpForm) {
     syncChangePasswordLiveState();
-    cpForm.addEventListener("submit", async (e) => {
+    onEl(cpForm, "submit", async (e) => {
       e.preventDefault();
       if (!state.session) return;
       const currentPass = cpCurrentEl ? cpCurrentEl.value : "";
@@ -2148,6 +2227,7 @@ export function bindEvents() {
           passwordUpdatedAt: formatDateTimeIST(nowMs),
         });
         state.passwordDraft = createInitialPasswordDraft();
+        cpForm.reset();
         state.passwordFeedback = {
           error: "",
           success: "Password updated successfully. Logging out...",
@@ -2181,13 +2261,15 @@ export function bindEvents() {
  * MODULE CALLBACK WIRING & BOOT (FIREBASE SESSION PERSISTENCE HYDRATION)
  * ==================================================================== */
 initAuthHandlers({ onRender: render });
-initSyncHandlers({ onRender: render });
-initChatHandlers({ onRender: render });
+initSyncHandlers({ onRender: scheduleSyncRender });
+initChatHandlers({ onRender: scheduleSyncRender });
 initRouterListeners({ onRender: render, onChatOpen: markChatRead });
-initPwa({ onUpdate: () => render({ historyMode: "skip" }) });
+initPwa({ onUpdate: scheduleSyncRender });
+
+applyTheme(state.theme);
+render();
 
 startBrandingListener();
-applyTheme(state.theme);
 
 if (state.session) {
   const remembered = isSessionRemembered(state.session);
@@ -2210,5 +2292,3 @@ if (state.session) {
 } else {
   void configureFirebaseAuthPersistence(false);
 }
-
-render();

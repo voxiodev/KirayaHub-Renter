@@ -551,6 +551,7 @@ export const state = {
   mobileMenuOpen: false,
   monthKey: getCurrentMonthKeyIST(),
   loadingWorkspace: false,
+  hasSyncedWorkspace: false,
   property: initialWsCache.property,
   flat: initialWsCache.flat,
   bills: initialWsCache.bills,

@@ -19,10 +19,10 @@ export const pwaState = {
   ),
   iosGuideOpen: false,
   installing: false,
-  icon192Url: "./icons/icon-192.png",
-  icon512Url: "./icons/icon-512.png",
-  iconMaskable512Url: "./icons/icon-maskable-512.png",
-  appleTouchIconUrl: "./icons/apple-touch-icon.png",
+  icon192Url: "./icons/icon-192.png?v=3",
+  icon512Url: "./icons/icon-512.png?v=3",
+  iconMaskable512Url: "./icons/icon-maskable-512.png?v=3",
+  appleTouchIconUrl: "./icons/apple-touch-icon.png?v=3",
   manifestBlobUrl: "",
   swRegistered: false,
 };
@@ -119,7 +119,7 @@ function drawRoundedRectPath(ctx, x, y, w, h, r) {
 
 /**
  * Generates a crisp PNG Data URL on an HTML5 <canvas>:
- * Clean blue rounded square with a white house/building icon and "KH" text.
+ * Deep teal KirayaHub squircle with a white pitched roof, warm 2x2 window, and golden key.
  */
 export function generateCanvasAppIcon(size, { maskable = false } = {}) {
   if (typeof document === "undefined") return "";
@@ -131,7 +131,7 @@ export function generateCanvasAppIcon(size, { maskable = false } = {}) {
 
   ctx.clearRect(0, 0, size, size);
 
-  // 1. Background: clean blue diagonal gradient (full bleed if maskable, rounded square otherwise)
+  // 1. Deep teal brand gradient (full-bleed for maskable, rounded squircle otherwise)
   ctx.save();
   if (maskable) {
     ctx.beginPath();
@@ -142,158 +142,123 @@ export function generateCanvasAppIcon(size, { maskable = false } = {}) {
   ctx.clip();
 
   const grad = ctx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0, "#2563EB");
-  grad.addColorStop(0.55, "#1D4ED8");
-  grad.addColorStop(1, "#1E40AF");
+  grad.addColorStop(0, "#0B3B3B");
+  grad.addColorStop(0.52, "#0F5A58");
+  grad.addColorStop(1, "#149184");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle ambient top highlight
   const glow = ctx.createRadialGradient(
-    size * 0.28,
-    size * 0.16,
+    size * 0.265,
+    size * 0.18,
     size * 0.02,
-    size * 0.28,
-    size * 0.16,
-    size * 0.72
+    size * 0.265,
+    size * 0.18,
+    size * 0.7
   );
-  glow.addColorStop(0, "rgba(147, 197, 253, 0.34)");
-  glow.addColorStop(1, "rgba(37, 99, 235, 0)");
+  glow.addColorStop(0, "rgba(94, 234, 212, 0.34)");
+  glow.addColorStop(0.55, "rgba(20, 184, 166, 0.06)");
+  glow.addColorStop(1, "rgba(15, 76, 76, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, size, size);
 
-  // Subtle inner rim for crisp definition on light/dark wallpapers
   if (!maskable) {
     drawRoundedRectPath(
       ctx,
-      size * 0.025,
-      size * 0.025,
-      size * 0.95,
-      size * 0.95,
+      size * 0.02,
+      size * 0.02,
+      size * 0.96,
+      size * 0.96,
       size * 0.2
     );
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
-    ctx.lineWidth = Math.max(2, size * 0.015);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+    ctx.lineWidth = Math.max(2, size * 0.01);
     ctx.stroke();
   }
 
-  // 2. Foreground artwork (scaled inside 76% safe zone for maskable icons)
-  const scale = maskable ? 0.76 : 0.92;
+  // 2. Foreground House + Key emblem (72% safe zone on maskable)
+  const scale = maskable ? 0.72 : 1;
   ctx.translate(size / 2, size / 2);
   ctx.scale(scale, scale);
   ctx.translate(-size / 2, -size / 2);
+  const s = size / 512;
 
-  // White House / Building Emblem (upper half)
-  const cx = size * 0.5;
-  const roofApexY = size * 0.155;
-  const roofEaveY = size * 0.365;
-  const roofHalfW = size * 0.285;
-  const houseHalfW = size * 0.21;
-  const houseTopY = size * 0.345;
-  const houseBotY = size * 0.575;
+  ctx.save();
+  ctx.shadowColor = "rgba(4, 34, 34, 0.34)";
+  ctx.shadowBlur = 12 * s;
+  ctx.shadowOffsetY = 8 * s;
 
   // Chimney
   ctx.fillStyle = "#FFFFFF";
-  drawRoundedRectPath(
-    ctx,
-    cx + size * 0.105,
-    size * 0.205,
-    size * 0.06,
-    size * 0.12,
-    size * 0.014
-  );
+  drawRoundedRectPath(ctx, 334 * s, 128 * s, 32 * s, 58 * s, 9 * s);
   ctx.fill();
 
-  // Building Body
-  drawRoundedRectPath(
-    ctx,
-    cx - houseHalfW,
-    houseTopY,
-    houseHalfW * 2,
-    houseBotY - houseTopY,
-    size * 0.028
-  );
-  ctx.fill();
-
-  // Pitched Roof Stroke
+  // Pitched Roof
   ctx.beginPath();
-  ctx.moveTo(cx - roofHalfW, roofEaveY);
-  ctx.lineTo(cx, roofApexY);
-  ctx.lineTo(cx + roofHalfW, roofEaveY);
+  ctx.moveTo(98 * s, 228 * s);
+  ctx.lineTo(256 * s, 106 * s);
+  ctx.lineTo(414 * s, 228 * s);
   ctx.strokeStyle = "#FFFFFF";
-  ctx.lineWidth = size * 0.056;
+  ctx.lineWidth = 34 * s;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.stroke();
 
-  // Door & Windows carved in deep blue inside building body
-  ctx.fillStyle = "#1D4ED8";
-  const doorW = size * 0.095;
-  const doorH = size * 0.135;
-  drawRoundedRectPath(
-    ctx,
-    cx - doorW / 2,
-    houseBotY - doorH + size * 0.008,
-    doorW,
-    doorH,
-    size * 0.022
-  );
+  // Warm 2x2 Lit Window
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#FCD34D";
+  drawRoundedRectPath(ctx, 228 * s, 188 * s, 23 * s, 23 * s, 5 * s);
+  ctx.fill();
+  drawRoundedRectPath(ctx, 261 * s, 188 * s, 23 * s, 23 * s, 5 * s);
+  ctx.fill();
+  drawRoundedRectPath(ctx, 228 * s, 221 * s, 23 * s, 23 * s, 5 * s);
+  ctx.fill();
+  drawRoundedRectPath(ctx, 261 * s, 221 * s, 23 * s, 23 * s, 5 * s);
   ctx.fill();
 
-  // Left & right apartment windows
-  const winSize = size * 0.058;
-  drawRoundedRectPath(
-    ctx,
-    cx - houseHalfW + size * 0.045,
-    houseTopY + size * 0.055,
-    winSize,
-    winSize,
-    size * 0.012
-  );
+  // Sleek Horizontal Golden Key
+  ctx.shadowColor = "rgba(4, 34, 34, 0.34)";
+  ctx.shadowBlur = 10 * s;
+  ctx.shadowOffsetY = 6 * s;
+  const keyGrad = ctx.createLinearGradient(128 * s, 290 * s, 396 * s, 390 * s);
+  keyGrad.addColorStop(0, "#FDE68A");
+  keyGrad.addColorStop(0.55, "#FBBF24");
+  keyGrad.addColorStop(1, "#F59E0B");
+  ctx.fillStyle = keyGrad;
+
+  ctx.beginPath();
+  ctx.arc(174 * s, 336 * s, 62 * s, 0, Math.PI * 2);
+  ctx.arc(174 * s, 336 * s, 30 * s, 0, Math.PI * 2, true);
+  ctx.fill("evenodd");
+
+  drawRoundedRectPath(ctx, 222 * s, 321 * s, 176 * s, 30 * s, 15 * s);
   ctx.fill();
-  drawRoundedRectPath(
-    ctx,
-    cx + houseHalfW - size * 0.045 - winSize,
-    houseTopY + size * 0.055,
-    winSize,
-    winSize,
-    size * 0.012
-  );
+  drawRoundedRectPath(ctx, 312 * s, 338 * s, 26 * s, 52 * s, 11 * s);
+  ctx.fill();
+  drawRoundedRectPath(ctx, 356 * s, 338 * s, 26 * s, 40 * s, 11 * s);
   ctx.fill();
 
-  // 3. Bold Crisp "KH" Monogram (lower half)
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = `800 ${Math.round(size * 0.245)}px "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText("KH", cx, size * 0.765);
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.beginPath();
+  ctx.arc(174 * s, 336 * s, 11 * s, 0, Math.PI * 2);
+  ctx.fill();
 
+  ctx.restore();
   ctx.restore();
   return canvas.toDataURL("image/png");
 }
 
 /* ======================================================================
- * DYNAMIC MANIFEST BLOB URL & FAVICON/APPLE-TOUCH-ICON INJECTION
+ * STATIC MANIFEST LINK & ICON VERIFICATION
  * ==================================================================== */
 export function injectDynamicManifestAndIcons() {
   if (typeof document === "undefined" || typeof window === "undefined") return;
 
   try {
-    // Generate crisp HTML5 Canvas PNG data URLs for in-app UI previews (e.g. iOS modal)
-    // while keeping <link rel="manifest" href="./manifest.json"> pointing to the real
-    // HTTP/HTTPS manifest.json & static ./icons/*.png files required by Chrome/Android
-    // WebAPK installability checks (Chrome rejects blob: manifest URLs for installation).
-    const icon192 = generateCanvasAppIcon(192, { maskable: false });
-    const icon512 = generateCanvasAppIcon(512, { maskable: false });
-    const iconMaskable512 = generateCanvasAppIcon(512, { maskable: true });
-    const apple180 = generateCanvasAppIcon(180, { maskable: true });
-
-    if (icon192) pwaState.icon192Url = icon192;
-    if (icon512) pwaState.icon512Url = icon512;
-    if (iconMaskable512) pwaState.iconMaskable512Url = iconMaskable512;
-    if (apple180) pwaState.appleTouchIconUrl = apple180;
-
-    // Ensure static manifest link exists (never replace valid ./manifest.json with blob:)
+    // Keep <link rel="manifest" href="./manifest.json?v=3"> pointing to the real
+    // HTTP/HTTPS manifest.json & static ./icons/*.png?v=3 files required by Chrome/Android
+    // WebAPK standalone installation (Chrome rejects blob: manifest URLs for installation).
     let manifestLink =
       document.getElementById("kh-pwa-manifest") ||
       document.querySelector('link[rel="manifest"]');
@@ -301,8 +266,10 @@ export function injectDynamicManifestAndIcons() {
       manifestLink = document.createElement("link");
       manifestLink.rel = "manifest";
       manifestLink.id = "kh-pwa-manifest";
-      manifestLink.href = "./manifest.json";
+      manifestLink.href = "./manifest.json?v=3";
       document.head.appendChild(manifestLink);
+    } else if (!String(manifestLink.getAttribute("href") || "").includes("manifest.json")) {
+      manifestLink.href = "./manifest.json?v=3";
     }
   } catch (_) {}
 }
@@ -477,11 +444,11 @@ export async function triggerPwaInstall() {
     return { status: "iframe-blocked" };
   }
 
-  // Fallback when browser hasn't provided beforeinstallprompt (e.g. recently dismissed or non-Chromium)
+  // Fallback when browser hasn't provided beforeinstallprompt (guide users to full WebAPK install, not shortcut)
   showToast(
-    "Tap your browser menu (⋮) and choose 'Install app' or 'Add to Home screen'.",
+    "Open Chrome menu (⋮) and tap 'Install app' (not shortcut) for full-screen view with no URL bar.",
     "info",
-    { title: "Install KirayaHub" }
+    { title: "Install KirayaHub App" }
   );
   return { status: "unavailable" };
 }

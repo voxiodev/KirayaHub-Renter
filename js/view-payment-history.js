@@ -147,7 +147,7 @@ export function renderPaymentHistoryTab(session) {
 
               <!-- Transactions List / Desktop Table -->
               ${
-                state.loadingWorkspace && !allEntries.length
+                state.loadingWorkspace && !allEntries.length && !state.hasSyncedWorkspace
                   ? `<div class="p-8 text-center text-sm text-slate-500">Syncing rent payment history...</div>`
                   : !filteredEntries.length
                   ? `

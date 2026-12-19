@@ -90,9 +90,9 @@ export function resolveRelativeBaseUrl(baseHref = "") {
 
 export function buildDynamicManifest({
   baseHref = "",
-  icon192 = "./icons/icon-192.png",
-  icon512 = "./icons/icon-512.png",
-  iconMaskable512 = "./icons/icon-maskable-512.png",
+  icon192 = "./icons/icon-192.png?v=3",
+  icon512 = "./icons/icon-512.png?v=3",
+  iconMaskable512 = "./icons/icon-maskable-512.png?v=3",
 } = {}) {
   const resolvedScope = resolveRelativeBaseUrl(baseHref);
   return {
@@ -104,9 +104,17 @@ export function buildDynamicManifest({
     start_url: resolvedScope,
     scope: resolvedScope,
     display: "standalone",
+    display_override: ["standalone"],
     orientation: "portrait",
+    dir: "ltr",
+    lang: "en",
     theme_color: "#0F4C4C",
-    background_color: "#F3F6F8",
+    background_color: "#0F4C4C",
+    prefer_related_applications: false,
+    launch_handler: {
+      client_mode: ["navigate-existing", "auto"],
+    },
+    categories: ["finance", "utilities", "lifestyle"],
     icons: [
       {
         src: icon192,

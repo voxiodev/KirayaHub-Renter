@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="khBg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B3B3B"/>
+      <stop offset="52%" stop-color="#0F5A58"/>
+      <stop offset="100%" stop-color="#149184"/>
+    </linearGradient>
+    <radialGradient id="khGlow" cx="136" cy="92" r="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#5EEAD4" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#14B8A6" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0F4C4C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="khRoof" x1="98" y1="106" x2="414" y2="228" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E6FFFA"/>
+    </linearGradient>
+    <linearGradient id="khKey" x1="128" y1="290" x2="396" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="55%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+    <linearGradient id="khRim" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.07"/>
+    </linearGradient>
+    <filter id="khShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#042222" flood-opacity="0.34"/>
+    </filter>
+  </defs>
+
+  <!-- Rounded Squircle Background -->
+  <rect x="0" y="0" width="512" height="512" rx="112" ry="112" fill="url(#khBg)"/>
+  <rect x="0" y="0" width="512" height="512" rx="112" ry="112" fill="url(#khGlow)"/>
+  <rect x="10" y="10" width="492" height="492" rx="102" ry="102" fill="none" stroke="url(#khRim)" stroke-width="5"/>
+
+  <!-- KirayaHub House + Key Emblem -->
+  <g filter="url(#khShadow)">
+    <!-- Chimney -->
+    <rect x="334" y="128" width="32" height="58" rx="9" fill="url(#khRoof)"/>
+
+    <!-- Pitched Roof -->
+    <path d="M98 228 L256 106 L414 228" fill="none" stroke="url(#khRoof)" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Warm 2x2 Lit Window -->
+    <g fill="#FCD34D">
+      <rect x="228" y="188" width="23" height="23" rx="5"/>
+      <rect x="261" y="188" width="23" height="23" rx="5"/>
+      <rect x="228" y="221" width="23" height="23" rx="5"/>
+      <rect x="261" y="221" width="23" height="23" rx="5"/>
+    </g>
+
+    <!-- Sleek Horizontal House Key (explicit filled shapes so every renderer draws crisply) -->
+    <path d="M174 274 A62 62 0 1 0 174 398 A62 62 0 1 0 174 274 Z M174 306 A30 30 0 1 1 174 366 A30 30 0 1 1 174 306 Z" fill="url(#khKey)" fill-rule="evenodd"/>
+    <circle cx="174" cy="336" r="11" fill="#FFFFFF" fill-opacity="0.92"/>
+    <rect x="222" y="321" width="176" height="30" rx="15" fill="url(#khKey)"/>
+    <rect x="312" y="338" width="26" height="52" rx="11" fill="url(#khKey)"/>
+    <rect x="356" y="338" width="26" height="40" rx="11" fill="url(#khKey)"/>
+  </g>
+</svg>

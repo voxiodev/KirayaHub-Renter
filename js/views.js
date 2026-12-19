@@ -27,7 +27,7 @@ import {
   computeAdditionalChargeSummary,
   computeDueAndOverpaidSummary,
 } from "./receipt-helpers.js";
-import { pwaState } from "./pwa.js";
+import { pwaState, shouldHidePwaInstall } from "./pwa.js";
 import { renderMaintenanceTab } from "./view-maintenance.js";
 import { renderPaymentHistoryTab } from "./view-payment-history.js";
 import { resolveBillPaymentDateLabel } from "./payment-history-helpers.js";
@@ -44,6 +44,7 @@ import {
   resolveRenterPhotoUrl,
   resolvePortalHeaderCopy,
 } from "./profile-details-helpers.js";
+import { shouldShowDashboardBillingSync } from "./dom-morph.js";
 
 /* ======================================================================
  * BRANDING & LOGIN VIEW
@@ -382,8 +383,15 @@ export function renderActiveTab() {
               <p class="mt-0.5 font-mono text-base sm:text-lg font-bold text-[#137333] tabular-nums">${formatINR(latest.totalAmountPaid)}</p>
             </div>
           </div>
-        </div>
-      `;
+        </div>`;
+    const showBillingSyncPlaceholder = shouldShowDashboardBillingSync({
+      loadingWorkspace: state.loadingWorkspace,
+      hasLatestBill: Boolean(latest),
+      hasSyncedWorkspace: state.hasSyncedWorkspace,
+    });
+    const billingCardBodyHtml = showBillingSyncPlaceholder
+      ? `<div class="p-8 text-center text-sm text-slate-500">Syncing your latest billing statement...</div>`
+      : billingSummaryInner;
 
     const meterBadge = (sl) => {
       if (!sl) return `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">N/A</span>`;
@@ -479,12 +487,12 @@ export function renderActiveTab() {
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] ${unreadNotifs ? "text-amber-200" : "text-white"} transition-transform duration-150 group-hover:scale-105" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" fill="currentColor" fill-opacity="0.16"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
                   ${unreadNotifs ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 font-mono text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-[#0F4C4C] shadow-xs tabular-nums">${unreadNotifs > 9 ? "9+" : unreadNotifs}</span>` : ""}
                 </button>
-                <button type="button" data-action="open-contact" aria-label="Contact Landlord" class="h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                <button type="button" data-action="open-contact" aria-label="Contact Landlord" class="group relative h-10 w-10 rounded-xl bg-gradient-to-b from-white/20 to-white/10 hover:from-white/28 hover:to-white/16 active:scale-95 border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_rgba(6,36,36,0.22)] flex items-center justify-center text-white cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] text-white transition-transform duration-150 group-hover:scale-105" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" fill="currentColor" fill-opacity="0.16"/></svg>
                 </button>
-                <button type="button" data-action="open-chat" aria-label="Admin Chat" class="relative h-9 w-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
-                  ${unreadChat ? `<span class="absolute top-1 right-1 h-2 w-2 rounded-full bg-rose-400"></span>` : ""}
+                <button type="button" data-action="open-chat" aria-label="${unreadChat ? `Admin Chat (${unreadChat} unread)` : "Admin Chat"}" class="group relative h-10 w-10 rounded-xl bg-gradient-to-b from-white/20 to-white/10 hover:from-white/28 hover:to-white/16 active:scale-95 border border-white/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_4px_12px_rgba(6,36,36,0.22)] flex items-center justify-center text-white cursor-pointer transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/80">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] ${unreadChat ? "text-amber-200" : "text-white"} transition-transform duration-150 group-hover:scale-105" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" fill="currentColor" fill-opacity="0.16"/></svg>
+                  ${unreadChat ? `<span class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-400 text-slate-950 font-mono text-[10px] font-bold leading-none flex items-center justify-center ring-2 ring-[#0F4C4C] shadow-xs tabular-nums">${unreadChat > 9 ? "9+" : unreadChat}</span>` : ""}
                 </button>
               </div>
             </div>
@@ -505,7 +513,7 @@ export function renderActiveTab() {
 
           <div class="px-4 -mt-14">
             <section class="kh-card bg-white border border-slate-200/80 overflow-hidden">
-              ${state.loadingWorkspace ? `<div class="p-8 text-center text-sm text-slate-500">Syncing your latest billing statement...</div>` : billingSummaryInner}
+              ${billingCardBodyHtml}
             </section>
           </div>
         </div>
@@ -532,7 +540,7 @@ export function renderActiveTab() {
                 ${renderPaymentRoseCardHtml(latest, "desk_rose")}
               </div>
               <div class="flex-1 flex flex-col justify-center">
-                ${state.loadingWorkspace ? `<div class="p-8 text-center text-sm text-slate-500">Syncing your latest billing statement...</div>` : billingSummaryInner}
+                ${billingCardBodyHtml}
               </div>
             </section>
           </div>
@@ -1948,11 +1956,11 @@ export function renderOverlays() {
           .join("");
 
     html += `
-      <div class="fixed inset-0 z-50 bg-slate-950/50 flex justify-end" data-close-overlay="chat">
+      <div data-morph-key="overlay-chat" class="fixed inset-0 z-50 bg-slate-950/50 flex justify-end" data-close-overlay="chat">
         <div class="w-full max-w-md bg-white h-full shadow-2xl flex flex-col" onclick="event.stopPropagation()">
           <div class="px-5 py-4 bg-[#0F4C4C] text-white flex justify-between items-center">
             <div><h2 class="font-display font-bold">Private Admin Chat</h2><p class="font-mono text-xs text-teal-100/80">${esc(state.session.uniqueId)} &middot; Direct Room</p></div>
-            <button type="button" data-close-overlay="chat" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer">Close</button>
+            <button type="button" data-close-overlay="chat" aria-label="Close chat" title="Close" class="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center shrink-0 cursor-pointer transition"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
           </div>
           <div id="chat-scroll-box" class="flex-1 overflow-y-auto p-4 space-y-2.5 kh-chat-canvas">${msgsHtml}</div>
           ${state.chatError ? `<div role="alert" class="px-4 py-2 bg-red-50 border-t border-red-200 text-xs font-medium text-red-700">${esc(state.chatError)}</div>` : ""}
@@ -1970,11 +1978,11 @@ export function renderOverlays() {
   // Notifications Drawer (Structured Alert Cards)
   if (state.notifsOpen) {
     html += `
-      <div class="fixed inset-0 z-50 bg-slate-950/50 flex justify-end" data-close-overlay="notifs">
+      <div data-morph-key="overlay-notifs" class="fixed inset-0 z-50 bg-slate-950/50 flex justify-end" data-close-overlay="notifs">
         <div class="w-full max-w-md bg-[#F3F6F8] h-full shadow-2xl flex flex-col" onclick="event.stopPropagation()">
           <div class="px-5 py-4 bg-[#0F4C4C] text-white flex justify-between items-center">
             <h2 class="font-display font-bold">Notices &amp; Reminders</h2>
-            <button type="button" data-close-overlay="notifs" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-semibold cursor-pointer">Close</button>
+            <button type="button" data-close-overlay="notifs" aria-label="Close notices" title="Close" class="h-9 w-9 rounded-full bg-white/15 hover:bg-white/25 text-white inline-flex items-center justify-center shrink-0 cursor-pointer transition"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
           </div>
           <div class="flex-1 overflow-y-auto p-4 space-y-3">
             ${
@@ -2005,12 +2013,17 @@ export function renderOverlays() {
   if (state.contactOpen) {
     const contact = resolveContactModalData(state.contactInfo, state.property);
     html += `
-      <div class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4" data-close-overlay="contact">
+      <div data-morph-key="overlay-contact" class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4" data-close-overlay="contact">
         <div role="dialog" aria-modal="true" aria-labelledby="kh-contact-modal-title" class="kh-contact-card w-full max-w-[460px] max-h-[90vh] bg-white rounded-3xl border border-slate-200/90 shadow-2xl overflow-hidden flex flex-col" onclick="event.stopPropagation()">
           <!-- Teal Header -->
           <div class="px-6 py-4 kh-hero-teal text-white flex items-center justify-between gap-4 shrink-0">
             <div class="min-w-0">
-              <h2 id="kh-contact-modal-title" class="font-display text-lg font-bold tracking-tight text-white truncate">Landlord &amp; Office Contact</h2>
+              <h2 id="kh-contact-modal-title" class="font-display text-lg font-bold tracking-tight text-white flex items-center gap-2.5 min-w-0">
+                <span class="h-8 w-8 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/></svg>
+                </span>
+                <span class="truncate">Help Center</span>
+              </h2>
             </div>
             <button type="button" data-close-overlay="contact" aria-label="Close contact dialog" class="h-10 w-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0 cursor-pointer transition">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -2166,11 +2179,11 @@ export function renderOverlays() {
       ? state.lightbox.fallbacks
       : getDriveImageFallbackUrls(state.lightbox.src);
     html += `
-      <div class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4" data-close-overlay="lightbox">
+      <div data-morph-key="overlay-lightbox" class="fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4" data-close-overlay="lightbox">
         <div class="max-w-4xl w-full bg-white rounded-xl overflow-hidden" onclick="event.stopPropagation()">
           <div class="px-5 py-3 border-b border-slate-200 flex justify-between items-center">
             <span class="font-display font-semibold text-sm">${esc(state.lightbox.title)}</span>
-            <button data-close-overlay="lightbox" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold cursor-pointer">Close</button>
+            <button type="button" data-close-overlay="lightbox" aria-label="Close image preview" title="Close" class="h-9 w-9 rounded-full border border-slate-200 bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center justify-center shrink-0 cursor-pointer transition"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
           </div>
           <div class="bg-slate-950 p-4 flex justify-center"><img src="${esc(state.lightbox.src)}" alt="${esc(state.lightbox.title)}" referrerpolicy="no-referrer" decoding="async" data-chat-img="1" data-fallbacks="${esc(JSON.stringify(lbFallbacks))}" data-fallback-idx="0" class="max-h-[75vh] object-contain" /></div>
         </div>
@@ -2181,7 +2194,7 @@ export function renderOverlays() {
   // Full Renter Profile & Theme Modal
   if (state.profileModalOpen) {
     html += `
-      <div class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" data-close-overlay="profile-modal">
+      <div data-morph-key="overlay-profile-modal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto" data-close-overlay="profile-modal">
         <div class="w-full max-w-2xl my-auto" onclick="event.stopPropagation()">
           ${renderManageProfileCard({ isModal: true })}
         </div>
@@ -2301,11 +2314,11 @@ export function renderOverlays() {
             </div>
             <ol class="text-left text-sm text-slate-700 bg-[#F3F6F8] rounded-xl p-4 space-y-2.5">
               <li class="flex items-start gap-2.5">
-                <span class="h-5 w-5 rounded-full bg-[#2563EB] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
+                <span class="h-5 w-5 rounded-full bg-[#0F4C4C] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">1</span>
                 <span>Tap the <strong>Share</strong> icon in Safari&rsquo;s toolbar.</span>
               </li>
               <li class="flex items-start gap-2.5">
-                <span class="h-5 w-5 rounded-full bg-[#2563EB] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
+                <span class="h-5 w-5 rounded-full bg-[#0F4C4C] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">2</span>
                 <span>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</span>
               </li>
             </ol>
@@ -2356,6 +2369,7 @@ export function renderPortal() {
     flatName,
   });
 
+  const showInstallNav = !shouldHidePwaInstall();
   const sidebarNav = [
     { type: "tab", id: "dashboard", label: "Home", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>` },
     { type: "tab", id: "payment", label: "Pay Rent", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>` },
@@ -2364,7 +2378,9 @@ export function renderPortal() {
     { type: "tab", id: "maintenance", label: "Maintenance", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>` },
     { type: "action", action: "open-chat", label: "Admin Chat", badge: unreadChat, icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>` },
     { type: "action", action: "open-notifs", label: "Notices", badge: unreadNotifs, icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>` },
-    { type: "action", action: "install-pwa", label: pwaState.installing ? "Installing..." : "App Download", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>` },
+    ...(showInstallNav
+      ? [{ type: "action", action: "install-pwa", label: pwaState.installing ? "Installing..." : "Install App", icon: `<img src="${esc(pwaState.icon192Url)}" alt="" width="20" height="20" class="h-5 w-5 -mx-0.5 rounded-[5px] shrink-0 object-cover ring-1 ring-white/25" />` }]
+      : []),
     { type: "tab", id: "profile", label: "My Profile & Account", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>` },
   ];
 
@@ -2406,7 +2422,7 @@ export function renderPortal() {
   };
 
   return `
-    <div class="relative min-h-screen flex bg-[#F3F6F8]">
+    <div data-morph-key="portal-shell" class="relative min-h-screen flex bg-[#F3F6F8]">
       <!-- DESKTOP FIXED LEFT SIDEBAR (#0F4C4C) -->
       <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 kh-sidebar text-white z-30 shadow-xl">
         <div class="h-16 px-5 border-b border-white/10 flex items-center gap-3">
@@ -2440,7 +2456,7 @@ export function renderPortal() {
       <div class="relative z-10 flex-1 lg:pl-64 flex flex-col min-w-0">
         <!-- DESKTOP FLOATING GLASS TOP HEADER BAR -->
         <header class="no-print hidden lg:flex kh-floating-desktop-header sticky z-30 h-16 px-5 items-center justify-between gap-4">
-          ${isDataLoading ? `<div class="absolute inset-0 rounded-[22px] overflow-hidden pointer-events-none"><div class="kh-header-loader" role="progressbar" aria-label="Loading data" aria-busy="true"><div class="kh-header-loader-bar"></div></div></div>` : ""}
+          <div data-morph-key="desktop-header-loader" class="absolute inset-0 rounded-[22px] overflow-hidden pointer-events-none ${isDataLoading ? "" : "hidden"}"><div class="kh-header-loader" role="progressbar" aria-label="Loading data" aria-busy="${isDataLoading ? "true" : "false"}"><div class="kh-header-loader-bar"></div></div></div>
           <div class="flex items-center gap-3.5 min-w-0">
             <div class="h-10 w-10 rounded-[14px] bg-gradient-to-br from-[#0b3a3a] to-[#14b8a6] text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">${esc(initials)}</div>
             <div class="min-w-0">
@@ -2498,8 +2514,8 @@ export function renderPortal() {
         ${
           state.activeTab !== "dashboard"
             ? `
-          <header class="no-print lg:hidden kh-floating-mobile-header sticky z-30 text-white flex items-center justify-between gap-2.5">
-            ${isDataLoading ? `<div class="kh-header-loader" role="progressbar" aria-label="Loading data" aria-busy="true"><div class="kh-header-loader-bar"></div></div>` : ""}
+          <header data-morph-key="mobile-sub-header" class="no-print lg:hidden kh-floating-mobile-header sticky z-30 text-white flex items-center justify-between gap-2.5">
+            <div data-morph-key="mobile-header-loader" class="kh-header-loader ${isDataLoading ? "" : "hidden"}" role="progressbar" aria-label="Loading data" aria-busy="${isDataLoading ? "true" : "false"}"><div class="kh-header-loader-bar"></div></div>
             <div class="flex items-center gap-2.5 min-w-0">
               <button type="button" data-action="toggle-mobile-menu" aria-label="Open menu" class="kh-floating-header-btn h-9 w-9 rounded-[14px] flex items-center justify-center shrink-0 cursor-pointer">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
@@ -2560,7 +2576,7 @@ export function renderPortal() {
       ${
         state.mobileMenuOpen
           ? `
-        <div class="fixed inset-0 z-50 lg:hidden bg-slate-950/50 flex" data-action="close-mobile-menu">
+        <div data-morph-key="mobile-menu-drawer" class="fixed inset-0 z-50 lg:hidden bg-slate-950/50 flex" data-action="close-mobile-menu">
           <div class="w-72 kh-sidebar text-white h-full p-4 flex flex-col justify-between shadow-2xl" onclick="event.stopPropagation()"><div class="space-y-4 overflow-y-auto">
               <div class="flex items-center justify-between pb-3 border-b border-white/10">
                 <div class="flex items-center gap-2.5">

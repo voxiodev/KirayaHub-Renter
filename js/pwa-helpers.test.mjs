@@ -98,6 +98,10 @@ test("builds GitHub Pages subpath-safe dynamic manifest with 192x192, 512x512, a
   assert.equal(manifest.short_name, "KirayaHub");
   assert.ok(manifest.short_name.length <= 12);
   assert.equal(manifest.display, "standalone");
+  assert.deepEqual(manifest.display_override, ["standalone"]);
+  assert.equal(manifest.prefer_related_applications, false);
+  assert.equal(manifest.background_color, "#0F4C4C");
+  assert.deepEqual(manifest.launch_handler, { client_mode: ["navigate-existing", "auto"] });
   assert.equal(manifest.start_url, "https://voxiodev.github.io/KirayaHub/");
   assert.equal(manifest.scope, "https://voxiodev.github.io/KirayaHub/");
   assert.equal(manifest.icons.length, 3);

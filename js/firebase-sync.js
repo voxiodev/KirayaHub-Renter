@@ -46,6 +46,7 @@ import {
 } from "./chat.js";
 import { buildChatRoomId } from "./utils.js";
 import { resolveBackendContactSetting } from "./contact-helpers.js";
+import { computeRenderDigest, hasStateSliceChanged } from "./dom-morph.js";
 
 /* ======================================================================
  * LISTENER LIFECYCLE & RENDER CALLBACKS
@@ -82,9 +83,12 @@ export function startBrandingListener() {
     if (snap.exists()) {
       const d = snap.data() || {};
       if (d.iconUrl || d.logoUrl || d.homeIconUrl) {
-        state.branding.iconUrl = normalizeDriveUrl(d.iconUrl || d.logoUrl || d.homeIconUrl);
-        saveStoredBranding(state.branding);
-        syncHandlers.onRender();
+        const nextIconUrl = normalizeDriveUrl(d.iconUrl || d.logoUrl || d.homeIconUrl);
+        if (nextIconUrl !== state.branding.iconUrl) {
+          state.branding.iconUrl = nextIconUrl;
+          saveStoredBranding(state.branding);
+          syncHandlers.onRender();
+        }
       }
     }
   });
@@ -97,8 +101,11 @@ export function startBrandingListener() {
 export async function refreshAppsScriptData(options = {}) {
   if (!state.session) return;
   const uid = state.session.uniqueId;
+  const wasLoading = Boolean(state.loadingWorkspace);
   state.loadingWorkspace = true;
-  syncHandlers.onRender();
+  if (!wasLoading) {
+    syncHandlers.onRender();
+  }
 
   try {
     const [wsRes, utrRes, contactRes] = await Promise.all([
@@ -171,6 +178,7 @@ export async function refreshAppsScriptData(options = {}) {
     }
   } finally {
     state.loadingWorkspace = false;
+    state.hasSyncedWorkspace = true;
     syncHandlers.onRender();
   }
 }
@@ -269,16 +277,32 @@ export function startSessionListeners(session) {
 
   // 2. LIVE METER PHOTO VERIFICATION
   const mk = state.monthKey;
+  let lastMediaGlobalDigest = computeRenderDigest(state.mediaGlobal);
+  let lastMediaRenterDigest = computeRenderDigest(state.mediaRenter);
+  let lastRenterDocsDigest = computeRenderDigest(state.renterDocs);
+  let lastTicketsDigest = computeRenderDigest(state.tickets);
+  let lastNotificationsDigest = computeRenderDigest(state.notifications);
+
   unsubs.push(
     onSnapshot(doc(db, COLLECTIONS.MEDIA_GLOBAL, mk), (snap) => {
-      state.mediaGlobal = snap.exists() ? snap.data() : null;
-      syncHandlers.onRender();
+      const nextVal = snap.exists() ? snap.data() : null;
+      const diff = hasStateSliceChanged(lastMediaGlobalDigest, nextVal);
+      state.mediaGlobal = nextVal;
+      if (diff.changed) {
+        lastMediaGlobalDigest = diff.digest;
+        syncHandlers.onRender();
+      }
     })
   );
   unsubs.push(
     onSnapshot(doc(db, COLLECTIONS.MEDIA_RENTERS, `${sanitizeMediaUid(uid)}__${mk}`), (snap) => {
-      state.mediaRenter = snap.exists() ? snap.data() : null;
-      syncHandlers.onRender();
+      const nextVal = snap.exists() ? snap.data() : null;
+      const diff = hasStateSliceChanged(lastMediaRenterDigest, nextVal);
+      state.mediaRenter = nextVal;
+      if (diff.changed) {
+        lastMediaRenterDigest = diff.digest;
+        syncHandlers.onRender();
+      }
     })
   );
 
@@ -287,8 +311,13 @@ export function startSessionListeners(session) {
     onSnapshot(
       query(collection(db, COLLECTIONS.RENTER_DOCUMENTS), where("uniqueId", "==", uid)),
       (snap) => {
-        state.renterDocs = snap.empty ? null : snap.docs[0].data();
-        syncHandlers.onRender();
+        const nextVal = snap.empty ? null : snap.docs[0].data();
+        const diff = hasStateSliceChanged(lastRenterDocsDigest, nextVal);
+        state.renterDocs = nextVal;
+        if (diff.changed) {
+          lastRenterDocsDigest = diff.digest;
+          syncHandlers.onRender();
+        }
       },
       () => {}
     )
@@ -306,8 +335,13 @@ export function startSessionListeners(session) {
             list.push({ id: d.id, ...v });
           }
         });
-        state.tickets = list.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
-        syncHandlers.onRender();
+        const nextTickets = list.sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+        const diff = hasStateSliceChanged(lastTicketsDigest, nextTickets);
+        state.tickets = nextTickets;
+        if (diff.changed) {
+          lastTicketsDigest = diff.digest;
+          syncHandlers.onRender();
+        }
       }
     )
   );
@@ -317,7 +351,7 @@ export function startSessionListeners(session) {
     onSnapshot(collection(db, COLLECTIONS.NOTIFICATIONS), (snap) => {
       const list = [];
       snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-      state.notifications = list
+      const nextNotifs = list
         .filter((n) => {
           if (n.active === false) return false;
           const sc = String(n.targetScope || "all").trim().toLowerCase();
@@ -338,7 +372,12 @@ export function startSessionListeners(session) {
           return matchUid(sc, uid);
         })
         .sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
-      syncHandlers.onRender();
+      const diff = hasStateSliceChanged(lastNotificationsDigest, nextNotifs);
+      state.notifications = nextNotifs;
+      if (diff.changed) {
+        lastNotificationsDigest = diff.digest;
+        syncHandlers.onRender();
+      }
     })
   );
 
@@ -349,6 +388,10 @@ export function startSessionListeners(session) {
   let rawChatsSubMsgs = [];
   let rawChatsDocArr = [];
   let rawChatsDocTop = null;
+  let lastChatViewDigest = computeRenderDigest({
+    unread: Number(state.chatRoom?.unreadCountByRole?.renter || 0),
+    messages: state.chatMessages,
+  });
 
   const syncMsgs = () => {
     state.chatMessages = mergeAndIsolateChatMessages({
@@ -360,7 +403,14 @@ export function startSessionListeners(session) {
       clearedAtMs: clearedAt,
     });
     if (state.chatOpen) markChatRead();
-    syncHandlers.onRender();
+    const diff = hasStateSliceChanged(lastChatViewDigest, {
+      unread: Number(state.chatRoom?.unreadCountByRole?.renter || 0),
+      messages: state.chatMessages,
+    });
+    if (diff.changed) {
+      lastChatViewDigest = diff.digest;
+      syncHandlers.onRender();
+    }
   };
 
   unsubs.push(

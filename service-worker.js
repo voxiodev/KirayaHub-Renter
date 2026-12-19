@@ -1,10 +1,13 @@
-const CACHE_NAME = "kirayahub-pwa-network-first-v2";
+const CACHE_NAME = "kirayahub-pwa-network-first-v3";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
-  "./manifest.json",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
+  "./manifest.json?v=3",
+  "./icons/icon.svg?v=3",
+  "./icons/icon-192.png?v=3",
+  "./icons/icon-512.png?v=3",
+  "./icons/icon-maskable-512.png?v=3",
+  "./icons/apple-touch-icon.png?v=3",
 ];
 
 self.addEventListener("install", (event) => {
@@ -67,11 +70,20 @@ self.addEventListener("fetch", (event) => {
           networkResponse.ok &&
           networkResponse.type === "basic"
         ) {
-          const responseClone = networkResponse.clone();
+          const responseToReturn =
+            request.mode === "navigate" && networkResponse.redirected
+              ? new Response(await networkResponse.clone().arrayBuffer(), {
+                  status: 200,
+                  statusText: "OK",
+                  headers: networkResponse.headers,
+                })
+              : networkResponse;
+          const responseClone = responseToReturn.clone();
           caches
             .open(CACHE_NAME)
             .then((cache) => cache.put(request, responseClone))
             .catch(() => {});
+          return responseToReturn;
         }
         return networkResponse;
       } catch {

@@ -276,6 +276,8 @@ export function forceLogout(reason = "", options = {}) {
 
   state.session = null;
   state.rememberMe = false;
+  state.loadingWorkspace = false;
+  state.hasSyncedWorkspace = false;
   state.property = null;
   state.flat = null;
   state.bills = [];
