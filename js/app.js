@@ -258,7 +258,7 @@ export function bindEvents() {
         }
         const matched = matchLoginAccount(all, rawUser, p);
         if (!matched) {
-          state.loginError = "Invalid Username, Unique ID, or Password.";
+          state.loginError = "Invalid Unique ID, Email ID, or Password.";
         } else if (!isRenterRole(matched.role)) {
           state.loginError = ACCESS_DENIED_MSG;
         } else if (normalizeAccountStatus(matched) === "blocked" || isBlockedUser(matched)) {
@@ -273,9 +273,8 @@ export function bindEvents() {
             const sess = {
               docId: matched.docId,
               collection: matched.collection,
-              username: String(matched.username || "").trim(),
               uniqueId: uid,
-              name: String(matched.name || matched.username || "Renter").trim(),
+              name: String(matched.name || matched.email || "Renter").trim(),
               email: String(matched.email || "").trim(),
               phone: String(matched.phone || matched.mobile || "").trim(),
               mobile: String(matched.mobile || matched.phone || "").trim(),
@@ -435,7 +434,7 @@ export function bindEvents() {
       fp.emailLocked = true;
       fp.docId = matched.docId;
       fp.collection = matched.collectionName;
-      fp.renterName = String(matched.name || matched.username || "").trim();
+      fp.renterName = String(matched.name || "").trim();
       fp.step = "otp";
       fp.otp = "";
       fp.busy = false;
@@ -503,7 +502,7 @@ export function bindEvents() {
 
       await setDoc(doc(db, COLLECTIONS.RESET_TOKENS, resetToken), tokenRecord);
 
-      const resetLink = buildSite5ResetLink(SITE_5_RESET_URL, resetToken);
+      const resetLink = buildSite5ResetLink(SITE_5_RESET_URL, resetToken, cleanEmail);
       await sendAppsScriptNoCors(buildAppsScriptLinkPayload(cleanEmail, resetLink));
 
       fp.step = "sent";
@@ -1352,7 +1351,7 @@ export function bindEvents() {
     });
   }
 
-  // Manage My Profile Actions (Change Name, Username, Email, Password, Theme)
+  // Manage My Profile Actions (Change Name, Email, Password, Theme)
   document.querySelectorAll("[data-profile-action]").forEach((btn) =>
     btn.addEventListener("click", () => {
       const target = btn.dataset.profileAction;
@@ -1434,70 +1433,7 @@ export function bindEvents() {
     });
   }
 
-  const mpUserForm = document.getElementById("mp-username-form");
-  if (mpUserForm) {
-    mpUserForm.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!state.session) return;
-      const rawUser = document.getElementById("mp-username-input").value.trim();
-      const cleanUser = rawUser.replace(/^@+/, "");
-      state.profileFeedback = { error: "", success: "", busy: false };
-      if (!/^[a-zA-Z0-9._-]{3,30}$/.test(cleanUser)) {
-        state.profileFeedback.error = "Username must be 3–30 characters (letters, numbers, ., _, -).";
-        showToast(state.profileFeedback.error, "error", { title: "Invalid Username" });
-        return render();
-      }
-      state.profileFeedback.busy = true;
-      render();
-      try {
-        const s = state.session;
-        const lowerTarget = cleanUser.toLowerCase();
-        let taken = false;
-        for (const col of [COLLECTIONS.PRIMARY_USERS, COLLECTIONS.FALLBACK_USERS]) {
-          try {
-            const snap = await getDocs(collection(db, col));
-            snap.forEach((d) => {
-              if (col === s.collection && d.id === s.docId) return;
-              const u = String(d.data()?.username || d.data()?.userName || "").trim().toLowerCase();
-              if (u && u === lowerTarget) taken = true;
-            });
-          } catch (_) {}
-        }
-        if (taken) {
-          state.profileFeedback = {
-            error: `Username "@${cleanUser}" is already taken. Please choose another.`,
-            success: "",
-            busy: false,
-          };
-          showToast(state.profileFeedback.error, "error", { title: "Username Taken" });
-          return render();
-        }
-        await updateDoc(doc(db, s.collection, s.docId), {
-          username: cleanUser,
-          updatedAtMs: Date.now(),
-        });
-        state.session = saveStoredSession(
-          { ...s, username: cleanUser },
-          isSessionRemembered(s)
-        );
-        state.profileFeedback = {
-          error: "",
-          success: `Username updated to @${cleanUser}.`,
-          busy: false,
-        };
-        showToast(state.profileFeedback.success, "success", { title: "Saved Successfully" });
-      } catch (err) {
-        const safeErr = sanitizeUserFacingMessage(err?.message, "Could not update username. Please try again.");
-        state.profileFeedback = {
-          error: safeErr,
-          success: "",
-          busy: false,
-        };
-        showToast(safeErr, "error", { title: "Update Failed" });
-      }
-      render();
-    });
-  }
+  // Profile Details (Display Name, Mobile No., Email ID with conditional OTP)
 
   const mpEmailForm = document.getElementById("mp-email-form");
   if (mpEmailForm) {

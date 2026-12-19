@@ -172,7 +172,7 @@ export function loadStoredUiState(session = null) {
           activeTab: normalizePortalTab(p.activeTab || rawTab, "dashboard"),
           profileAction:
             typeof p.profileAction === "string" &&
-            ["", "name", "username", "password", "theme"].includes(p.profileAction)
+            ["", "name", "email", "password", "theme"].includes(p.profileAction)
               ? p.profileAction
               : "",
           chatOpen: Boolean(p.chatOpen),
@@ -206,7 +206,7 @@ export function saveStoredUiState() {
       activeTab,
       profileAction:
         typeof state.profileAction === "string" &&
-        ["", "name", "username", "password", "theme"].includes(state.profileAction)
+        ["", "name", "email", "password", "theme"].includes(state.profileAction)
           ? state.profileAction
           : "",
       chatOpen: Boolean(state.chatOpen),
@@ -246,7 +246,7 @@ export function buildNavHistorySnapshot(s) {
   const activeTab = normalizePortalTab(s?.activeTab, "dashboard");
   const profileAction =
     typeof s?.profileAction === "string" &&
-    ["", "name", "username", "password", "theme"].includes(s.profileAction)
+    ["", "name", "email", "password", "theme"].includes(s.profileAction)
       ? s.profileAction
       : "";
   const selectedReceiptId = s?.selectedReceipt?.id

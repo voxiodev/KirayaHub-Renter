@@ -36,7 +36,6 @@ function createMemoryStorage() {
 const sampleSession = {
   docId: "renter_doc_1",
   collection: "admins",
-  username: "rimpu01",
   uniqueId: "RN-101",
   name: "Rimpu Shekh",
   role: "renter",
@@ -51,9 +50,15 @@ test("Remember Me CHECKED saves exclusively to localStorage and survives simulat
   // Seed a stale sessionStorage entry to ensure it gets cleaned up
   sessionStore.setItem(SESSION_STORAGE_KEY_DEFAULT, JSON.stringify({ ...sampleSession, sessionId: "old_sess" }));
 
-  const saved = saveSessionToStorage(sampleSession, true, { localStore, sessionStore });
+  const saved = saveSessionToStorage(
+    { ...sampleSession, username: "legacy_handle", userName: "legacy_camel" },
+    true,
+    { localStore, sessionStore }
+  );
   assert.equal(saved.rememberMe, true);
   assert.equal(saved.persistence, PERSISTENCE_MODES.LOCAL);
+  assert.equal("username" in saved, false);
+  assert.equal("userName" in saved, false);
   assert.equal(resolvePersistenceMode(true), "local");
   assert.equal(isSessionRemembered(saved), true);
 

@@ -1,5 +1,6 @@
 import { signOut } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import {
+  deleteField,
   doc,
   getDoc,
   setDoc,
@@ -94,7 +95,6 @@ export function buildFirestoreSessionClaim(params) {
     renterId: uid,
     userDocId: normStr(params.docId),
     userCollection: normStr(params.collection),
-    username: normStr(params.username || ""),
     name: normStr(params.name || ""),
     role: "renter",
     status: "active",
@@ -199,15 +199,22 @@ export async function persistSessionToFirestore(session) {
     uniqueId: session.uniqueId,
     docId: session.docId,
     collection: session.collection,
-    username: session.username,
     name: session.name,
     nowMs: session.loggedInAtMs || Date.now(),
   });
   const userRef = doc(db, session.collection, session.docId);
   const sessRef = doc(db, COLLECTIONS.SESSIONS, session.uniqueId);
   const claimPromise = Promise.allSettled([
-    setDoc(userRef, userDocPatch, { merge: true }),
-    setDoc(sessRef, sessionRegistryDoc, { merge: true }),
+    setDoc(
+      userRef,
+      { ...userDocPatch, username: deleteField(), userName: deleteField() },
+      { merge: true }
+    ),
+    setDoc(
+      sessRef,
+      { ...sessionRegistryDoc, username: deleteField(), userName: deleteField() },
+      { merge: true }
+    ),
   ]);
   await Promise.race([
     claimPromise,

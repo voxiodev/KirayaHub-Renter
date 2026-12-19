@@ -131,7 +131,7 @@ test("builds password_otps record with 5-minute expiry and verifies valid, expir
   assert.equal(missing.code, "NO_OTP");
 });
 
-test("builds reset_tokens record with 15-minute expiry, token-only reset link, and Apps Script payloads", () => {
+test("builds reset_tokens record with 15-minute expiry, reset link with URL-encoded email, and Apps Script payloads", () => {
   const now = 1_800_000_000_000;
   const token = generateResetToken();
 
@@ -148,12 +148,23 @@ test("builds reset_tokens record with 15-minute expiry, token-only reset link, a
 
   const link = buildSite5ResetLink(
     "https://voxiodev.github.io/KirayaHub-Forget-Password/",
-    token
+    token,
+    "Test+User@Gmail.com"
   );
   assert.equal(
     link,
-    `https://voxiodev.github.io/KirayaHub-Forget-Password/?token=${token}`
+    `https://voxiodev.github.io/KirayaHub-Forget-Password/?token=${token}&email=test%2Buser%40gmail.com`
   );
+  const parsed = new URL(link);
+  assert.equal(parsed.searchParams.get("token"), token);
+  assert.equal(parsed.searchParams.get("email"), "test+user@gmail.com");
+
+  const emailOnlyLink = buildSite5ResetLink(
+    "https://your-site-5-url.com",
+    "",
+    "Test@Gmail.com"
+  );
+  assert.equal(emailOnlyLink, "https://your-site-5-url.com/?email=test%40gmail.com");
 
   assert.deepEqual(buildAppsScriptOtpPayload("Test@Gmail.com", "123456"), {
     type: "otp",
@@ -161,9 +172,9 @@ test("builds reset_tokens record with 15-minute expiry, token-only reset link, a
     otp: "123456",
   });
 
-  assert.deepEqual(buildAppsScriptLinkPayload("Test@Gmail.com", link), {
+  assert.deepEqual(buildAppsScriptLinkPayload("Test+User@Gmail.com", link), {
     type: "link",
-    email: "test@gmail.com",
+    email: "test+user@gmail.com",
     link,
   });
 });

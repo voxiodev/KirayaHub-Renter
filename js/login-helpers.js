@@ -1,7 +1,6 @@
 /* ======================================================================
  * PURE LOGIN CREDENTIAL MATCHING HELPERS
- * Supports Username, Unique ID, Renter ID, User ID (e.g. RNT-1006),
- * Email, and Phone/Mobile numbers without short-circuiting ID fields.
+ * Supports ONLY Unique ID and Email ID (+ Password).
  * ==================================================================== */
 
 export function normalizeLoginIdentifier(raw) {
@@ -11,71 +10,56 @@ export function normalizeLoginIdentifier(raw) {
       raw: "",
       stripped: "",
       compact: "",
-      digits: "",
-      last10Digits: "",
     };
   }
-  const stripped = trimmed
-    .replace(/^[@#]+/, "")
-    .replace(/^(?:uid|id)\s*[-:#]\s*/i, "")
-    .trim();
-  const compact = stripped.replace(/[\s\-_]+/g, "");
-  const digits = trimmed.replace(/\D+/g, "");
-  const last10Digits = digits.length >= 10 ? digits.slice(-10) : "";
+  const looksLikeEmail = trimmed.includes("@");
+  const stripped = looksLikeEmail
+    ? trimmed
+    : trimmed
+        .replace(/^#+/, "")
+        .replace(/^(?:uid|id)\s*[-:#]\s*/i, "")
+        .trim();
+  const compact = looksLikeEmail ? "" : stripped.replace(/[\s\-_]+/g, "");
 
   return {
     raw: trimmed,
     stripped,
     compact,
-    digits,
-    last10Digits,
   };
 }
 
 export function extractRecordIdentifiers(record) {
   if (!record || typeof record !== "object") {
-    return { exact: new Set(), compact: new Set(), phones: new Set() };
+    return { uniqueIds: new Set(), compactUniqueIds: new Set(), emails: new Set() };
   }
 
-  const exact = new Set();
-  const compact = new Set();
-  const phones = new Set();
+  const uniqueIds = new Set();
+  const compactUniqueIds = new Set();
+  const emails = new Set();
 
-  const idFields = [
-    record.username,
-    record.userName,
-    record.uniqueId,
-    record.renterId,
-    record.userId,
-    record.tenantId,
-    record.flatUniqueId,
-    record.email,
-  ];
+  const primaryUniqueId = String(record.uniqueId ?? "").trim();
+  const uniqueIdCandidates = primaryUniqueId
+    ? [primaryUniqueId]
+    : [record.renterId, record.flatUniqueId];
 
-  for (const val of idFields) {
+  for (const val of uniqueIdCandidates) {
     const s = String(val ?? "").trim().toLowerCase();
     if (!s) continue;
-    exact.add(s);
-    const noPrefix = s.replace(/^[@#]+/, "").trim();
+    uniqueIds.add(s);
+    const noPrefix = s.replace(/^#+/, "").trim();
     if (noPrefix) {
-      exact.add(noPrefix);
+      uniqueIds.add(noPrefix);
       const comp = noPrefix.replace(/[\s\-_]+/g, "");
-      if (comp) compact.add(comp);
+      if (comp) compactUniqueIds.add(comp);
     }
   }
 
-  const phoneFields = [record.phone, record.mobile, record.username, record.userName];
-  for (const val of phoneFields) {
-    const s = String(val ?? "").trim().toLowerCase();
-    if (!s) continue;
-    const digits = s.replace(/\D+/g, "");
-    if (digits.length >= 10) {
-      phones.add(digits);
-      phones.add(digits.slice(-10));
-    }
+  const emailVal = String(record.email ?? "").trim().toLowerCase();
+  if (emailVal) {
+    emails.add(emailVal);
   }
 
-  return { exact, compact, phones };
+  return { uniqueIds, compactUniqueIds, emails };
 }
 
 export function doesIdentifierMatchRecord(record, rawIdentifier) {
@@ -84,21 +68,19 @@ export function doesIdentifierMatchRecord(record, rawIdentifier) {
 
   const ids = extractRecordIdentifiers(record);
 
-  if (ids.exact.has(norm.raw) || (norm.stripped && ids.exact.has(norm.stripped))) {
+  if (ids.emails.has(norm.raw)) {
     return true;
   }
 
-  // Allow hyphen/space-insensitive matching for structured IDs like RNT-1006 / RNT1006 / RNT 1006
-  if (norm.compact && norm.compact.length >= 3 && ids.compact.has(norm.compact)) {
-    return true;
-  }
-
-  // Allow phone matching only when the user input looks like a phone number (10+ digits, no letters)
   if (
-    norm.last10Digits &&
-    !/[a-z]/i.test(norm.raw) &&
-    (ids.phones.has(norm.digits) || ids.phones.has(norm.last10Digits))
+    ids.uniqueIds.has(norm.raw) ||
+    (norm.stripped && ids.uniqueIds.has(norm.stripped))
   ) {
+    return true;
+  }
+
+  // Allow hyphen/space-insensitive matching for structured Unique IDs like FLAT-201 / FLAT201
+  if (norm.compact && norm.compact.length >= 3 && ids.compactUniqueIds.has(norm.compact)) {
     return true;
   }
 

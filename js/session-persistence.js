@@ -88,10 +88,11 @@ function normalizeStatus(parsed) {
 
 export function normalizeSessionRecord(parsed, rememberMe) {
   const persistent = Boolean(rememberMe);
+  const { username: _dropUsername, userName: _dropUserName, ...cleanParsed } = parsed || {};
   return {
-    ...parsed,
-    status: normalizeStatus(parsed),
-    sessionId: String(parsed.sessionId || "").trim(),
+    ...cleanParsed,
+    status: normalizeStatus(cleanParsed),
+    sessionId: String(cleanParsed.sessionId || "").trim(),
     rememberMe: persistent,
     persistence: resolvePersistenceMode(persistent),
   };

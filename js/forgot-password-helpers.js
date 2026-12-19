@@ -229,13 +229,18 @@ export function buildResetTokenRecord({
 }
 
 /**
- * Builds the reset link: https://voxiodev.github.io/KirayaHub-Forget-Password/?token=<generated_token>
+ * Builds the Site 5 reset link with token and URL-encoded email:
+ * https://voxiodev.github.io/KirayaHub-Forget-Password/?token=<generated_token>&email=<encoded_email>
  */
-export function buildSite5ResetLink(baseUrl, token) {
+export function buildSite5ResetLink(baseUrl, token, email = "") {
   const cleanBase = String(baseUrl || "").trim().replace(/[?#].*$/, "");
   const normalizedBase = cleanBase.endsWith("/") ? cleanBase : `${cleanBase}/`;
-  const cleanToken = encodeURIComponent(String(token || "").trim());
-  return `${normalizedBase}?token=${cleanToken}`;
+  const params = [];
+  const rawToken = String(token ?? "").trim();
+  const cleanEmail = normalizeResetEmail(email);
+  if (rawToken) params.push(`token=${encodeURIComponent(rawToken)}`);
+  if (cleanEmail) params.push(`email=${encodeURIComponent(cleanEmail)}`);
+  return params.length ? `${normalizedBase}?${params.join("&")}` : normalizedBase;
 }
 
 export function buildAppsScriptOtpPayload(email, otp) {

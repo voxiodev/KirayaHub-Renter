@@ -56,39 +56,52 @@ test("matches renter by uniqueId (exact, spaced, # prefixed, UID- prefixed)", ()
   assert.equal(matchLoginAccount(SAMPLE_RECORDS, "UID-110", "secret1234")?.docId, "usr_1");
 });
 
-test("matches renter by userId (RNT-1006) even when uniqueId (110) is also present", () => {
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "RNT-1006", "secret1234")?.docId, "usr_1");
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "rnt-1006", "secret1234")?.docId, "usr_1");
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "RNT1006", "secret1234")?.docId, "usr_1");
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "rnt 1006", "secret1234")?.docId, "usr_1");
+test("matches renter by email ID (case-insensitive, trimmed)", () => {
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "renter110@example.com", "secret1234")?.docId, "usr_1");
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "  RENTER110@EXAMPLE.COM  ", "secret1234")?.docId, "usr_1");
 });
 
-test("matches renter by username, @username, phone with +91, and email", () => {
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "9661980908", "secret1234")?.docId, "usr_1");
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "@9661980908", "secret1234")?.docId, "usr_1");
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "+91 9661980908", "secret1234")?.docId, "usr_1");
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "+919661980908", "secret1234")?.docId, "usr_1");
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "RENTER110@EXAMPLE.COM", "secret1234")?.docId, "usr_1");
+test("rejects login via username, userId, or phone number when only Unique ID and Email ID are allowed", () => {
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "9661980908", "secret1234"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "@9661980908", "secret1234"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "+91 9661980908", "secret1234"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "+919661980908", "secret1234"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "RNT-1006", "secret1234"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "rnt-1006", "secret1234"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "RNT1006", "secret1234"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "ranjan21104", "adminpass"), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "ADM-1001", "adminpass"), null);
 });
 
-test("matches renter by renterId when uniqueId differs", () => {
-  const rec = {
+test("matches structured uniqueId and falls back to renterId only when uniqueId is missing", () => {
+  const withUniqueId = {
     docId: "usr_custom",
     role: "renter",
     status: "active",
     uniqueId: "FLAT-201",
     renterId: "RN-99",
     userId: "RNT-2099",
+    email: "flat201@example.com",
     password: "pw",
   };
-  assert.equal(doesIdentifierMatchRecord(rec, "RN-99"), true);
-  assert.equal(doesIdentifierMatchRecord(rec, "FLAT-201"), true);
-  assert.equal(doesIdentifierMatchRecord(rec, "RNT-2099"), true);
+  assert.equal(doesIdentifierMatchRecord(withUniqueId, "FLAT-201"), true);
+  assert.equal(doesIdentifierMatchRecord(withUniqueId, "flat201"), true);
+  assert.equal(doesIdentifierMatchRecord(withUniqueId, "flat201@example.com"), true);
+  assert.equal(doesIdentifierMatchRecord(withUniqueId, "RNT-2099"), false);
+
+  const legacyOnlyRenterId = {
+    docId: "usr_legacy",
+    role: "renter",
+    status: "active",
+    renterId: "RN-99",
+    password: "pw",
+  };
+  assert.equal(doesIdentifierMatchRecord(legacyOnlyRenterId, "RN-99"), true);
 });
 
 test("rejects wrong passwords and tolerates accidental surrounding whitespace on pasted password", () => {
   assert.equal(matchLoginAccount(SAMPLE_RECORDS, "110", "wrongpass"), null);
-  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "RNT-1006", ""), null);
+  assert.equal(matchLoginAccount(SAMPLE_RECORDS, "renter110@example.com", ""), null);
   assert.equal(matchLoginAccount(SAMPLE_RECORDS, "110", " secret1234 ")?.docId, "usr_1");
   assert.equal(doesPasswordMatchRecord({ password: "abc" }, "abcd"), false);
 });
@@ -101,8 +114,8 @@ test("prefers active renter if duplicate identifier exists", () => {
   assert.equal(matchLoginAccount(dupes, "110", "pw")?.docId, "new_active");
 });
 
-test("returns admin record so caller can show Access Denied instead of invalid credentials", () => {
-  const matched = matchLoginAccount(SAMPLE_RECORDS, "ADM-1001", "adminpass");
+test("returns admin record by email so caller can show Access Denied instead of invalid credentials", () => {
+  const matched = matchLoginAccount(SAMPLE_RECORDS, "admin@example.com", "adminpass");
   assert.equal(matched?.role, "admin");
 });
 

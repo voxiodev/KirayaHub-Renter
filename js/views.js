@@ -251,6 +251,7 @@ export function renderLogin() {
                 <div>
                   <h2 class="font-display text-[19px] sm:text-[21px] font-bold text-slate-900 leading-tight">Renter Sign In</h2>
                   <p class="kh-login-muted text-[12.5px] mt-0.5">Active Renter accounts only</p>
+                  <p class="text-center text-red-600 font-bold text-[11.5px] mt-1 leading-snug">Unique ID can be found on your receipt, and password is your mobile no.</p>
                 </div>
               </div>
 
@@ -267,12 +268,12 @@ export function renderLogin() {
 
               <form id="login-form" class="mt-6 space-y-4">
                 <div>
-                  <label for="login-user" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">Username or Unique ID</label>
+                  <label for="login-user" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">Unique ID or Email ID</label>
                   <div class="relative">
                     <span class="pointer-events-none absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
                       <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                     </span>
-                    <input id="login-user" name="username" type="text" required autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(state.loginUser || "")}" placeholder="Enter username, Unique ID, or User ID" class="w-full rounded-xl border bg-white pl-10 pr-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition" />
+                    <input id="login-user" name="identifier" type="text" required autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(state.loginUser || "")}" placeholder="Enter Unique ID or Email ID" class="w-full rounded-xl border bg-white pl-10 pr-3.5 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none transition" />
                   </div>
                 </div>
 
@@ -874,7 +875,6 @@ export function renderActiveTab() {
     const bhk = f.bhk || {};
     const bhkText = bhk.rooms || bhk.kitchen || bhk.bathroom ? `${bhk.rooms || 0} BHK (${bhk.rooms || 0}R, ${bhk.hall || 0}H, ${bhk.kitchen || 0}K, ${bhk.bathroom || 0}B)` : "Not specified";
     const displayName = s.name || f.renterName || "Renter";
-    const displayHandle = s.username || s.uniqueId;
     const displayEmail = s.email || "Not set";
     const displayPhone = s.phone || s.mobile || f.phone || f.renterPhone || "";
     const initials = getInitials(displayName);
@@ -887,7 +887,6 @@ export function renderActiveTab() {
     ];
     const settingRows = [
       { key: "name", label: "Change Name", val: displayName, iconBg: "bg-blue-50 text-blue-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>` },
-      { key: "username", label: "Change Username", val: `@${displayHandle}`, iconBg: "bg-purple-50 text-purple-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>` },
       { key: "email", label: "Change Personal Details", val: displayPhone ? `${displayName} · ${displayPhone} · ${displayEmail}` : `${displayName} · ${displayEmail}`, iconBg: "bg-cyan-50 text-cyan-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>` },
       { key: "password", label: "Change Password", val: "••••••••", iconBg: "bg-amber-50 text-amber-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>` },
       { key: "theme", label: "Change Theme", val: state.theme === "dark" ? "Dark Mode" : state.theme === "system" ? "System" : "White Mode", iconBg: "bg-teal-50 text-[#0F4C4C]", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>` },
@@ -900,14 +899,6 @@ export function renderActiveTab() {
           <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Name</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
           <input id="mp-name-input" type="text" required value="${esc(displayName)}" placeholder="Enter full name" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
           <button type="submit" ${state.profileFeedback.busy ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer">${state.profileFeedback.busy ? "Saving..." : "Save Name"}</button>
-        </form>
-      `;
-    } else if (act === "username") {
-      activeFormHtml = `
-        <form id="mp-username-form" class="mt-4 rounded-xl border border-slate-200 bg-[#F3F6F8] p-4 space-y-3">
-          <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Username</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
-          <input id="mp-username-input" type="text" required value="${esc(s.username || "")}" placeholder="e.g. piyush_101" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm focus:border-[#0F4C4C] focus:outline-none" />
-          <button type="submit" ${state.profileFeedback.busy ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer">${state.profileFeedback.busy ? "Updating..." : "Save Username"}</button>
         </form>
       `;
     } else if (act === "email") {
@@ -1016,7 +1007,7 @@ export function renderActiveTab() {
                 <h2 class="font-display text-xl sm:text-2xl font-bold text-purple-950 truncate">${esc(displayName)}</h2>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E6F4EA] text-[#137333]">✓ Verified Active</span>
               </div>
-              <p class="mt-1 text-xs sm:text-sm text-purple-800/90 font-mono truncate">@${esc(displayHandle)} &middot; ${esc(propName)} &middot; ${esc(flatName)}</p>
+              <p class="mt-1 text-xs sm:text-sm text-purple-800/90 font-mono truncate">${esc(propName)} &middot; ${esc(flatName)}</p>
               <p class="mt-1 text-xs text-purple-700/80 truncate">ID: <span class="font-mono font-semibold text-purple-900">${esc(s.uniqueId)}</span> &middot; ${esc(displayEmail)}</p>
             </div>
           </div>
@@ -1109,7 +1100,7 @@ export function renderActiveTab() {
           ${activeFormHtml}
 
           <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-            <span class="text-xs text-slate-500">Signed in as <span class="font-mono font-semibold text-slate-700">@${esc(displayHandle)}</span></span>
+            <span class="text-xs text-slate-500">Signed in with ID <span class="font-mono font-semibold text-slate-700">${esc(s.uniqueId)}</span></span>
             <button type="button" data-action="logout" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs sm:text-sm font-semibold cursor-pointer transition">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
               <span>Sign Out</span>
@@ -1133,7 +1124,6 @@ export function renderActiveTab() {
 export function renderManageProfileCard({ isModal = false } = {}) {
   const s = state.session;
   const displayName = s.name || state.flat?.renterName || "Renter";
-  const displayHandle = s.username || s.uniqueId;
   const displayEmail = s.email || "Not set";
   const initials = getInitials(displayName);
   const act = state.profileAction;
@@ -1170,23 +1160,6 @@ export function renderManageProfileCard({ isModal = false } = {}) {
         </div>
         <button type="submit" ${state.profileFeedback.busy ? "disabled" : ""} class="w-full sm:w-auto rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white font-semibold text-sm py-2.5 px-5 transition cursor-pointer">
           ${state.profileFeedback.busy ? "Saving..." : "Save Name"}
-        </button>
-      </form>
-    `;
-  } else if (act === "username") {
-    panelHtml = `
-      <form id="mp-username-form" class="mt-5 rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
-        <div class="flex items-center justify-between">
-          <h3 class="font-display text-sm font-bold text-slate-900">Change Username</h3>
-          <button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 hover:text-slate-700 cursor-pointer">Close</button>
-        </div>
-        <div>
-          <label for="mp-username-input" class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">New Username</label>
-          <input id="mp-username-input" type="text" required value="${esc(s.username || "")}" placeholder="e.g. rahul_101" class="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm focus:border-[#0F766E] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20" />
-          <p class="mt-1 text-[11px] text-slate-500">Use 3–30 letters, numbers, dots, hyphens, or underscores.</p>
-        </div>
-        <button type="submit" ${state.profileFeedback.busy ? "disabled" : ""} class="w-full sm:w-auto rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white font-semibold text-sm py-2.5 px-5 transition cursor-pointer">
-          ${state.profileFeedback.busy ? "Updating..." : "Save Username"}
         </button>
       </form>
     `;
@@ -1295,7 +1268,7 @@ export function renderManageProfileCard({ isModal = false } = {}) {
         <div class="mt-4">
           <h2 class="font-display text-2xl font-bold text-slate-900">${esc(displayName)}</h2>
           <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
-            <span class="font-mono font-medium text-[#0284C7]">@${esc(displayHandle)}</span>
+            <span class="font-mono font-medium text-[#0284C7]">ID: ${esc(s.uniqueId)}</span>
             <span class="text-slate-300">&middot;</span>
             <span class="text-slate-600 font-medium">Renter</span>
             <span class="text-slate-300">&middot;</span>
@@ -1309,14 +1282,10 @@ export function renderManageProfileCard({ isModal = false } = {}) {
 
         <div class="mt-7">
           <p class="text-xs font-semibold text-slate-500 tracking-wide mb-3">Account &amp; Preferences</p>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button type="button" data-profile-action="name" class="rounded-xl border px-4 py-3.5 flex items-center gap-3 text-sm font-semibold text-slate-800 transition cursor-pointer text-left ${act === "name" ? "border-blue-500 bg-blue-50/50 ring-2 ring-blue-500/15" : "border-slate-200 bg-white hover:bg-slate-50"}">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#0284C7] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>
               <span>Change Name</span>
-            </button>
-            <button type="button" data-profile-action="username" class="rounded-xl border px-4 py-3.5 flex items-center gap-3 text-sm font-semibold text-slate-800 transition cursor-pointer text-left ${act === "username" ? "border-purple-500 bg-purple-50/50 ring-2 ring-purple-500/15" : "border-slate-200 bg-white hover:bg-slate-50"}">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#7C3AED] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>
-              <span>Change Username</span>
             </button>
             <button type="button" data-profile-action="password" class="rounded-xl border px-4 py-3.5 flex items-center gap-3 text-sm font-semibold text-slate-800 transition cursor-pointer text-left ${act === "password" ? "border-amber-500 bg-amber-50/50 ring-2 ring-amber-500/15" : "border-slate-200 bg-white hover:bg-slate-50"}">
               <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#D97706] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
@@ -1335,7 +1304,7 @@ export function renderManageProfileCard({ isModal = false } = {}) {
       </div>
 
       <div class="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <p class="text-sm text-slate-600">Signed in as <span class="font-mono font-semibold text-slate-800">@${esc(displayHandle)}</span></p>
+        <p class="text-sm text-slate-600">Signed in with ID <span class="font-mono font-semibold text-slate-800">${esc(s.uniqueId)}</span></p>
         <button type="button" data-action="logout" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-red-200 bg-red-50/70 hover:bg-red-100 text-red-600 text-sm font-semibold transition cursor-pointer">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
           <span>Logout</span>
@@ -2123,7 +2092,6 @@ export function renderPortal() {
     { type: "tab", id: "payment", label: "Pay Rent", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>` },
     { type: "tab", id: "payment-history", label: "Payment History", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>` },
     { type: "tab", id: "upload-photo", label: "Meter Photos", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>` },
-    { type: "tab", id: "receipt", label: "Receipts", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg>` },
     { type: "tab", id: "maintenance", label: "Maintenance", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>` },
     { type: "action", action: "open-chat", label: "Admin Chat", badge: unreadChat, icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>` },
     { type: "action", action: "open-notifs", label: "Notices", badge: unreadNotifs, icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>` },
@@ -2147,10 +2115,11 @@ export function renderPortal() {
   );
 
   const mobileTabs = [
-    { id: "dashboard", label: "Home", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>` },
-    { id: "payment", label: "Pay", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>` },
-    { id: "upload-photo", label: "Meters", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>` },
-    { id: "profile", label: "Profile", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>` },
+    { id: "payment", label: "Pay", ariaLabel: "Pay Rent", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[19px] w-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>` },
+    { id: "payment-history", label: "Payment History", shortLines: ["Payment", "History"], ariaLabel: "Payment History", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[19px] w-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>` },
+    { id: "dashboard", label: "Home", ariaLabel: "Home", isCenter: true, icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[22px] w-[22px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>` },
+    { id: "upload-photo", label: "Meters", ariaLabel: "Meter Photos", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[19px] w-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>` },
+    { id: "profile", label: "Profile", ariaLabel: "My Profile & Account", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-[19px] w-[19px] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.05" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>` },
   ];
 
   const renderNavItem = (item) => {
@@ -2200,23 +2169,29 @@ export function renderPortal() {
       </aside>
 
       <div class="relative z-10 flex-1 lg:pl-64 flex flex-col min-w-0">
-        <!-- DESKTOP CLEAN WHITE TOP HEADER BAR -->
-        <header class="no-print hidden lg:flex sticky top-0 z-30 h-16 bg-white border-b border-slate-200/80 px-8 items-center justify-between gap-4">
-          ${isDataLoading ? `<div class="kh-header-loader" role="progressbar" aria-label="Loading data" aria-busy="true"><div class="kh-header-loader-bar"></div></div>` : ""}
-          <div class="min-w-0">
-            <p class="font-display text-sm font-bold text-slate-900 truncate">
-              Welcome back, ${esc(renterName)} <span class="font-normal text-slate-500">&middot; ${esc(propName)} &middot; ${esc(flatName)}</span>
-            </p>
-            <p class="text-[11px] text-slate-500 truncate">${esc(currentLabel)}</p>
+        <!-- DESKTOP FLOATING GLASS TOP HEADER BAR -->
+        <header class="no-print hidden lg:flex kh-floating-desktop-header sticky z-30 h-16 px-5 items-center justify-between gap-4">
+          ${isDataLoading ? `<div class="absolute inset-0 rounded-[22px] overflow-hidden pointer-events-none"><div class="kh-header-loader" role="progressbar" aria-label="Loading data" aria-busy="true"><div class="kh-header-loader-bar"></div></div></div>` : ""}
+          <div class="flex items-center gap-3.5 min-w-0">
+            <div class="h-10 w-10 rounded-[14px] bg-gradient-to-br from-[#0b3a3a] to-[#14b8a6] text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">${esc(initials)}</div>
+            <div class="min-w-0">
+              <p class="font-display text-[14.5px] font-bold text-slate-900 leading-tight truncate">
+                Welcome back, ${esc(renterName)} <span class="font-medium text-slate-500 text-[12.5px]">&middot; ${esc(propName)} &middot; ${esc(flatName)}</span>
+              </p>
+              <p class="flex items-center gap-1.5 text-[11px] font-semibold text-teal-700/85 mt-0.5 truncate">
+                <span class="h-1.5 w-1.5 rounded-full bg-teal-500 shrink-0" aria-hidden="true"></span>
+                <span class="truncate">${esc(currentLabel)}</span>
+              </p>
+            </div>
           </div>
 
-          <div class="relative flex items-center gap-2.5 shrink-0">
-            <button type="button" data-action="open-notifs" aria-label="Notices" class="relative h-10 w-10 rounded-full border border-slate-200 bg-[#F3F6F8] hover:bg-slate-200/70 text-slate-700 flex items-center justify-center cursor-pointer transition">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-              ${unreadNotifs ? `<span class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500"></span>` : ""}
+          <div class="relative flex items-center gap-2 shrink-0">
+            <button type="button" data-action="open-notifs" aria-label="Notices" class="kh-desktop-header-btn relative h-10 w-10 rounded-full flex items-center justify-center cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+              ${unreadNotifs ? `<span class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white"></span>` : ""}
             </button>
-            <button type="button" data-action="open-contact" aria-label="Contact Landlord" class="h-10 w-10 rounded-full border border-slate-200 bg-[#F3F6F8] hover:bg-slate-200/70 text-slate-700 flex items-center justify-center cursor-pointer transition">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <button type="button" data-action="open-contact" aria-label="Contact Landlord" class="kh-desktop-header-btn h-10 w-10 rounded-full flex items-center justify-center cursor-pointer">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-[17px] w-[17px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             </button>
 
             ${
@@ -2228,7 +2203,7 @@ export function renderPortal() {
                   <div class="h-11 w-11 rounded-full bg-[#0F4C4C] text-white font-display font-bold text-sm flex items-center justify-center shrink-0">${esc(initials)}</div>
                   <div class="min-w-0">
                     <p class="font-display text-sm font-bold text-slate-900 truncate">${esc(renterName)}</p>
-                    <p class="font-mono text-xs text-slate-500 truncate">@${esc(s.username || s.uniqueId)} &middot; ${esc(s.uniqueId)}</p>
+                    <p class="font-mono text-xs text-slate-500 truncate">ID: ${esc(s.uniqueId)}${s.email ? ` &middot; ${esc(s.email)}` : ""}</p>
                   </div>
                 </div>
                 <button type="button" data-action="open-full-profile" class="w-full mt-2 px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-800 cursor-pointer">
@@ -2249,22 +2224,25 @@ export function renderPortal() {
         ${
           state.activeTab !== "dashboard"
             ? `
-          <header class="no-print lg:hidden sticky top-0 z-30 kh-hero-teal text-white px-4 h-14 flex items-center justify-between gap-2 shadow-sm">
+          <header class="no-print lg:hidden kh-floating-mobile-header sticky z-30 text-white flex items-center justify-between gap-2.5">
             ${isDataLoading ? `<div class="kh-header-loader" role="progressbar" aria-label="Loading data" aria-busy="true"><div class="kh-header-loader-bar"></div></div>` : ""}
             <div class="flex items-center gap-2.5 min-w-0">
-              <button type="button" data-action="toggle-mobile-menu" aria-label="Open menu" class="h-9 w-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
+              <button type="button" data-action="toggle-mobile-menu" aria-label="Open menu" class="kh-floating-header-btn h-9 w-9 rounded-[14px] flex items-center justify-center shrink-0 cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
               </button>
-              <h1 class="font-display text-base font-bold truncate">${esc(currentLabel)}</h1>
+              <div class="min-w-0">
+                <p class="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-teal-100/75 leading-none mb-0.5 truncate">KirayaHub</p>
+                <h1 class="font-display text-[15px] font-bold tracking-[-0.01em] leading-tight truncate">${esc(currentLabel)}</h1>
+              </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-action="open-notifs" aria-label="Notices" class="relative h-9 w-9 rounded-full bg-white/10 flex items-center justify-center cursor-pointer">
+              <button type="button" data-action="open-notifs" aria-label="Notices" class="kh-floating-header-btn relative h-9 w-9 rounded-full flex items-center justify-center cursor-pointer">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-                ${unreadNotifs ? `<span class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-400"></span>` : ""}
+                ${unreadNotifs ? `<span class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-[#0f4c4c]"></span>` : ""}
               </button>
-              <button type="button" data-action="open-chat" aria-label="Admin Chat" class="relative h-9 w-9 rounded-full bg-white/10 flex items-center justify-center cursor-pointer">
+              <button type="button" data-action="open-chat" aria-label="Admin Chat" class="kh-floating-header-btn relative h-9 w-9 rounded-full flex items-center justify-center cursor-pointer">
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>
-                ${unreadChat ? `<span class="absolute top-1 right-1 h-2 w-2 rounded-full bg-rose-400"></span>` : ""}
+                ${unreadChat ? `<span class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-400 ring-2 ring-[#0f4c4c]"></span>` : ""}
               </button>
             </div>
           </header>
@@ -2276,15 +2254,27 @@ export function renderPortal() {
           ${renderActiveTab()}
         </main>
 
-        <!-- MOBILE FLOATING 4-TAB PILL NAVIGATION BAR -->
-        <nav aria-label="Bottom navigation" class="no-print lg:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-30 p-1.5 rounded-full kh-floating-bottom-nav flex items-center gap-1 max-w-[calc(100vw-24px)]">
+        <!-- MOBILE FLOATING 5-TAB GLASS DOCK NAVIGATION BAR -->
+        <nav aria-label="Bottom navigation" class="no-print lg:hidden fixed z-30 kh-floating-bottom-nav grid grid-cols-5 items-stretch">
           ${mobileTabs
             .map((t) => {
               const active = isTabActive(t.id);
+              if (t.isCenter) {
+                return `
+                  <button type="button" data-tab="${t.id}" aria-label="${esc(t.ariaLabel)}" aria-current="${active ? "page" : "false"}" class="kh-bottom-tab kh-bottom-tab-center ${active ? "kh-bottom-tab-center-active" : ""} cursor-pointer">
+                    <span class="kh-center-fab">${t.icon}</span>
+                    <span class="kh-bottom-tab-label">${esc(t.label)}</span>
+                  </button>
+                `;
+              }
+              const labelHtml = t.shortLines
+                ? t.shortLines.map((line) => `<span class="block">${esc(line)}</span>`).join("")
+                : esc(t.label);
               return `
-                <button type="button" data-tab="${t.id}" aria-current="${active ? "page" : "false"}" class="min-h-[44px] px-3.5 sm:px-5 rounded-full inline-flex items-center justify-center gap-1.5 font-display text-xs sm:text-sm font-semibold transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${active ? "kh-bottom-tab-active" : "kh-bottom-tab-inactive"}">
-                  ${t.icon}
-                  <span>${esc(t.label)}</span>
+                <button type="button" data-tab="${t.id}" aria-label="${esc(t.ariaLabel)}" aria-current="${active ? "page" : "false"}" class="kh-bottom-tab ${active ? "kh-bottom-tab-active" : "kh-bottom-tab-inactive"} cursor-pointer">
+                  <span class="kh-bottom-tab-icon">${t.icon}</span>
+                  <span class="kh-bottom-tab-label">${labelHtml}</span>
+                  <span class="kh-bottom-tab-dot" aria-hidden="true"></span>
                 </button>
               `;
             })

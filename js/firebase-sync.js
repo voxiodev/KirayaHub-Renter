@@ -1,8 +1,10 @@
 import {
   collection,
+  deleteField,
   doc,
   onSnapshot,
   query,
+  updateDoc,
   where,
 } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import {
@@ -218,15 +220,21 @@ export function startSessionListeners(session) {
           return;
         }
         const d = snap.data() || {};
+        if (d.username !== undefined || d.userName !== undefined) {
+          updateDoc(userRef, {
+            username: deleteField(),
+            userName: deleteField(),
+          }).catch(() => {});
+        }
         if (state.session) {
           const liveName = String(d.name || state.session.name || "").trim();
-          const liveUser = String(d.username || d.userName || state.session.username || "").trim();
           const liveEmail = String(d.email || state.session.email || "").trim();
           const livePhone = String(d.phone || d.mobile || state.session.phone || state.session.mobile || "").trim();
           const liveStatus = normalizeAccountStatus(d);
           if (
             liveName !== state.session.name ||
-            liveUser !== state.session.username ||
+            state.session.username !== undefined ||
+            state.session.userName !== undefined ||
             liveEmail !== (state.session.email || "") ||
             livePhone !== (state.session.phone || state.session.mobile || "") ||
             liveStatus !== state.session.status
@@ -235,7 +243,6 @@ export function startSessionListeners(session) {
               {
                 ...state.session,
                 name: liveName || state.session.name,
-                username: liveUser,
                 email: liveEmail,
                 phone: livePhone,
                 mobile: livePhone,
