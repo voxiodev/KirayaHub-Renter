@@ -36,6 +36,12 @@ import {
   evaluateChangePasswordInputs,
   resolvePasswordFieldVisibility,
 } from "./password-change-helpers.js";
+import {
+  buildReadOnlyRecordModel,
+  enforceMobilePrefix91,
+  isReadOnlyProfileAction,
+  resolveRenterPhotoUrl,
+} from "./profile-details-helpers.js";
 
 /* ======================================================================
  * BRANDING & LOGIN VIEW
@@ -685,6 +691,7 @@ export function renderActiveTab() {
                 .join("")}
             </div>`
         }
+        <div id="kh-meter-trend-chart-root"></div>
       </div>
     `;
   }
@@ -867,243 +874,481 @@ export function renderActiveTab() {
 
   if (state.activeTab === "profile" || state.activeTab === "manage-profile") {
     const f = state.flat || {};
-    const docs = state.renterDocs || {};
-    const cards = [
-      { title: "Aadhaar Front", url: normalizeDriveUrl(docs.aadhaarFrontUrl || f.aadhaarFrontUrl || s.aadhaarFrontUrl) },
-      { title: "Aadhaar Back", url: normalizeDriveUrl(docs.aadhaarBackUrl || f.aadhaarBackUrl || s.aadhaarBackUrl) },
-    ];
-    const bhk = f.bhk || {};
-    const bhkText = bhk.rooms || bhk.kitchen || bhk.bathroom ? `${bhk.rooms || 0} BHK (${bhk.rooms || 0}R, ${bhk.hall || 0}H, ${bhk.kitchen || 0}K, ${bhk.bathroom || 0}B)` : "Not specified";
     const displayName = s.name || f.renterName || "Renter";
     const displayEmail = s.email || "Not set";
     const displayPhone = s.phone || s.mobile || f.phone || f.renterPhone || "";
     const initials = getInitials(displayName);
-    const act = state.profileAction;
+    const act = state.profileAction || "";
     const fb = act === "password" ? state.passwordFeedback : state.profileFeedback;
     const themes = [
-      { key: "light", label: "White Mode" },
-      { key: "dark", label: "Dark Mode" },
-      { key: "system", label: "System" },
+      {
+        key: "light",
+        label: "White Mode",
+        hint: "Bright & crisp",
+        iconTone: "kh-theme-icon-light",
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`,
+      },
+      {
+        key: "dark",
+        label: "Dark Mode",
+        hint: "Low-light comfort",
+        iconTone: "kh-theme-icon-dark",
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+      },
+      {
+        key: "system",
+        label: "System",
+        hint: "Match device",
+        iconTone: "kh-theme-icon-system",
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>`,
+      },
     ];
-    const settingRows = [
-      { key: "name", label: "Change Name", val: displayName, iconBg: "bg-blue-50 text-blue-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg>` },
-      { key: "email", label: "Change Personal Details", val: displayPhone ? `${displayName} · ${displayPhone} · ${displayEmail}` : `${displayName} · ${displayEmail}`, iconBg: "bg-cyan-50 text-cyan-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>` },
-      { key: "password", label: "Change Password", val: "••••••••", iconBg: "bg-amber-50 text-amber-600", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>` },
-      { key: "theme", label: "Change Theme", val: state.theme === "dark" ? "Dark Mode" : state.theme === "system" ? "System" : "White Mode", iconBg: "bg-teal-50 text-[#0F4C4C]", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>` },
-    ];
+    const chevronSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
 
-    let activeFormHtml = "";
-    if (act === "name") {
-      activeFormHtml = `
-        <form id="mp-name-form" class="mt-4 rounded-xl border border-slate-200 bg-[#F3F6F8] p-4 space-y-3">
-          <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Name</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
-          <input id="mp-name-input" type="text" required value="${esc(displayName)}" placeholder="Enter full name" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
-          <button type="submit" ${state.profileFeedback.busy ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer">${state.profileFeedback.busy ? "Saving..." : "Save Name"}</button>
-        </form>
-      `;
-    } else if (act === "email") {
-      const draft = state.profileDetailsDraft || {
-        displayName,
-        mobile: displayPhone,
-        email: s.email || "",
-      };
-      const otpState = state.emailChangeOtp || {};
-      const isBusy = Boolean(state.profileFeedback.busy || otpState.busy);
-      activeFormHtml = `
-        <form id="mp-email-form" class="mt-4 rounded-xl border border-slate-200 bg-[#F3F6F8] p-4 space-y-3">
-          <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Personal Details</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
-          <div>
-            <label for="mp-details-name-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1">Display Name</label>
-            <input id="mp-details-name-input" type="text" required value="${esc(draft.displayName ?? displayName)}" ${isBusy ? "disabled" : ""} placeholder="Enter display name" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
+    // Screen 2: Inline Read-Only Record (NO popup/modal, identical on desktop & mobile)
+    if (isReadOnlyProfileAction(act)) {
+      const ro = buildReadOnlyRecordModel({
+        session: s,
+        flat: state.flat,
+        property: state.property,
+        renterDocs: state.renterDocs,
+        contactInfo: state.contactInfo,
+      });
+      const renterPhotoUrl = normalizeDriveUrl(ro.kyc.renterPhotoUrl);
+      const aadhaarFrontUrl = normalizeDriveUrl(ro.kyc.aadhaarFrontUrl);
+      const aadhaarBackUrl = normalizeDriveUrl(ro.kyc.aadhaarBackUrl);
+      const photoFallbackSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/></svg>`;
+      const docThumbs = [
+        { title: "Aadhaar Front", url: aadhaarFrontUrl },
+        { title: "Aadhaar Back", url: aadhaarBackUrl },
+      ].filter((d) => Boolean(d.url));
+
+      return `
+        <div class="kh-ro-shell space-y-3.5">
+          <!-- Top Breadcrumb Bar + Read-Only Badge -->
+          <div class="kh-ro-topbar flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <button type="button" data-profile-action="" class="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#1d64d8] hover:underline cursor-pointer whitespace-nowrap">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                <span>Back to Profile</span>
+              </button>
+              <span class="text-slate-300 select-none">|</span>
+              <span class="text-xs sm:text-[13px] font-bold text-slate-900 truncate">${esc(ro.breadcrumbTitle)}</span>
+            </div>
+            <span class="kh-ro-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-[0.05em] uppercase shrink-0">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <span>READ-ONLY VIEW</span>
+            </span>
           </div>
-          <div>
-            <label for="mp-details-mobile-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1">Mobile No.</label>
-            <input id="mp-details-mobile-input" type="tel" value="${esc(draft.mobile ?? displayPhone)}" ${isBusy ? "disabled" : ""} placeholder="Enter mobile number" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
-          </div>
-          <label for="mp-email-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1">Email ID <span class="font-normal normal-case text-slate-500">(OTP required only when changed)</span></label>
-          <input id="mp-email-input" type="email" required value="${esc(draft.email ?? (s.email || ""))}" ${isBusy ? "disabled" : ""} placeholder="name@example.com" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="submit" id="mp-save-details-btn" ${isBusy ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer">${isBusy ? "Saving..." : "Save Details"}</button>
-          </div>
-          ${
-            otpState.pending
-              ? `
-            <div id="mp-email-otp-section" class="mt-2 rounded-xl border border-teal-200 bg-teal-50/75 p-3.5 space-y-2.5">
-              <div class="flex items-center justify-between gap-2">
-                <p class="text-xs font-semibold text-slate-800">Verify New Email ID</p>
-                <span class="text-[11px] text-slate-500">Valid for 5 min</span>
+
+          <!-- Section 1: 1. RENTER PROFILE & KYC DOCUMENTS -->
+          <section id="kh-ro-kyc" class="kh-ro-card ${act === "record-kyc" ? "kh-ro-card-focus" : ""}">
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+              <h3 class="font-display text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.04em] text-slate-900">1. RENTER PROFILE &amp; KYC DOCUMENTS</h3>
+              <span class="kh-ro-id-pill px-2.5 py-0.5 rounded-full font-mono text-[11px] font-semibold shrink-0">ID: ${esc(ro.uniqueId)}</span>
+            </div>
+
+            <div class="mt-3.5 grid grid-cols-1 sm:grid-cols-[1fr_184px] gap-4 items-start">
+              <div class="space-y-1.5 text-[12.5px] leading-snug text-slate-700">
+                <p><span class="text-slate-500">Renter Name:</span> <strong class="font-semibold text-slate-900">${esc(ro.kyc.renterName)}</strong></p>
+                <p><span class="text-slate-500">Aadhaar No:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.kyc.aadhaarNo)}</strong></p>
+                <p><span class="text-slate-500">Mobile:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.kyc.mobile)}</strong></p>
+                <p><span class="text-slate-500">Alt Mobile:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.kyc.altMobile)}</strong></p>
+                <p><span class="text-slate-500">Address:</span> <strong class="font-semibold text-slate-900">${esc(ro.kyc.address)}</strong></p>
+                <p><span class="text-slate-500">Payment Mode:</span> <strong class="font-semibold text-slate-900">${esc(ro.kyc.paymentMode)}</strong></p>
+                <p><span class="text-slate-500">Family Members:</span> <strong class="font-semibold text-slate-900">${esc(ro.kyc.familyMembers)}</strong></p>
+                <p class="pt-0.5">
+                  <span class="text-slate-500">Status:</span> <strong class="font-semibold ${ro.kyc.isActive ? "text-emerald-700" : "text-slate-900"}">${esc(ro.kyc.statusLabel)}</strong>
+                  <span class="mx-1.5 text-slate-300">|</span>
+                  <span class="text-slate-500">Join Date:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.kyc.joinDate)}</strong>
+                </p>
               </div>
-              <p class="text-xs text-slate-600">Enter the 6-digit OTP sent to <span class="font-mono font-semibold text-slate-800">${esc(otpState.targetEmail)}</span>.</p>
-              <div class="flex gap-2">
-                <input id="mp-email-otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${esc(otpState.otp || "")}" ${isBusy ? "disabled" : ""} placeholder="Enter 6-digit OTP" class="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-[0.2em] focus:border-[#0F4C4C] focus:outline-none" />
-                <button type="button" id="mp-verify-email-otp-btn" ${isBusy ? "disabled" : ""} class="shrink-0 rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-4 cursor-pointer whitespace-nowrap">${otpState.busy ? "Verifying..." : "Verify OTP"}</button>
-              </div>
-              <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
-                <span>${Number(otpState.remainingToday || 0) > 0 ? `${otpState.remainingToday} OTP request${otpState.remainingToday === 1 ? "" : "s"} left today` : "Daily limit of 5 OTPs reached for this Gmail."}</span>
-                <div class="flex items-center gap-3">
-                  ${Number(otpState.remainingToday || 0) > 0 ? `<button type="button" id="mp-resend-email-otp-btn" ${isBusy ? "disabled" : ""} class="font-semibold text-[#0F4C4C] hover:underline cursor-pointer">Resend OTP</button>` : ""}
-                  <button type="button" id="mp-cancel-email-otp-btn" ${isBusy ? "disabled" : ""} class="font-semibold text-slate-500 hover:underline cursor-pointer">Cancel</button>
+
+              <div class="sm:border-l sm:border-slate-100 sm:pl-4 text-center space-y-2">
+                <div class="kh-ro-photo-frame">
+                  ${
+                    renterPhotoUrl
+                      ? `<button type="button" data-zoom-src="${esc(renterPhotoUrl)}" data-zoom-title="Renter Photo" class="h-full w-full block cursor-pointer"><img src="${esc(renterPhotoUrl)}" alt="Renter Photo" class="h-full w-full object-cover" /></button>`
+                      : photoFallbackSvg
+                  }
+                </div>
+                <p class="text-[11px] font-medium text-slate-500">Renter Photo</p>
+                <button type="button" data-action="download-renter-photo" data-photo-url="${esc(renterPhotoUrl)}" ${renterPhotoUrl ? "" : "disabled"} class="inline-flex items-center justify-center px-3 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed text-[11px] font-semibold text-slate-700 cursor-pointer transition">
+                  Download Photo
+                </button>
+                <div class="pt-0.5">
+                  <span class="kh-ro-verified-pill inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span>Verified ${esc(ro.kyc.statusLabel)} Renter</span>
+                  </span>
+                </div>
+                <div class="pt-0.5 text-[11px] leading-tight">
+                  <p class="text-slate-500">Aadhaar Document Status</p>
+                  <p class="font-semibold text-slate-800 mt-0.5">${esc(ro.kyc.aadhaarStatusLabel)}</p>
                 </div>
               </div>
             </div>
-          `
-              : ""
-          }
-        </form>
-      `;
-    } else if (act === "password") {
-      const cpDraft = state.passwordDraft || createInitialPasswordDraft();
-      const cpEval = evaluateChangePasswordInputs(cpDraft);
-      const cpVis = resolvePasswordFieldVisibility(cpDraft);
-      const cpCurrentType = cpVis.showCurrent ? "text" : "password";
-      const cpNewType = cpVis.showNew ? "text" : "password";
-      const cpConfirmType = cpVis.showConfirm ? "text" : "password";
-      const eyeShowSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
-      const eyeHideSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
-      const saveDisabled = Boolean(state.passwordFeedback.busy || !cpEval.canSave);
-      activeFormHtml = `
-        <form id="change-password-form" class="mt-4 rounded-xl border border-slate-200 bg-[#F3F6F8] p-4 space-y-3">
-          <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Password</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
-          <input id="cp-current" type="${cpCurrentType}" required value="${esc(cpDraft.currentPass || "")}" autocomplete="current-password" placeholder="Current password" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#0F4C4C] focus:outline-none" />
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div class="relative">
-              <input id="cp-new" type="${cpNewType}" required minlength="6" maxlength="20" value="${esc(cpDraft.newPass || "")}" autocomplete="new-password" placeholder="New password (6–20 chars)" class="w-full rounded-xl border ${cpEval.lengthError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#0F4C4C]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none" />
-              <button type="button" id="cp-toggle-new" aria-label="${cpVis.showNew ? "Hide new password" : "Show new password"}" aria-pressed="${cpVis.showNew ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
-                ${cpVis.showNew ? eyeHideSvg : eyeShowSvg}
-              </button>
+
+            ${
+              docThumbs.length
+                ? `
+              <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-3">
+                ${docThumbs
+                  .map(
+                    (c) => `
+                  <button type="button" data-zoom-src="${esc(c.url)}" data-zoom-title="${esc(c.title)}" class="rounded-lg border border-slate-200 overflow-hidden bg-slate-50 text-left cursor-pointer hover:border-blue-400 transition">
+                    <div class="px-2.5 py-1.5 bg-white border-b border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-800">
+                      <span>${esc(c.title)}</span>
+                      <span class="text-emerald-700">✓ View</span>
+                    </div>
+                    <div class="aspect-[16/10] w-full bg-slate-900">
+                      <img src="${esc(c.url)}" alt="${esc(c.title)}" class="h-full w-full object-cover" />
+                    </div>
+                  </button>
+                `
+                  )
+                  .join("")}
+              </div>
+            `
+                : ""
+            }
+          </section>
+
+          <!-- Section 2: 2. RENT & UTILITY DETAILS -->
+          <section id="kh-ro-rent" class="kh-ro-card ${act === "record-rent" ? "kh-ro-card-focus" : ""}">
+            <div class="pb-2.5 border-b border-slate-100">
+              <h3 class="font-display text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.04em] text-slate-900">2. RENT &amp; UTILITY DETAILS</h3>
             </div>
-            <div class="relative">
-              <input id="cp-confirm" type="${cpConfirmType}" required minlength="6" maxlength="20" value="${esc(cpDraft.confirmPass || "")}" autocomplete="new-password" placeholder="Confirm new password" class="w-full rounded-xl border ${cpEval.matchError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#0F4C4C]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none" />
-              <button type="button" id="cp-toggle-confirm" aria-label="${cpVis.showConfirm ? "Hide confirm password" : "Show confirm password"}" aria-pressed="${cpVis.showConfirm ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
-                ${cpVis.showConfirm ? eyeHideSvg : eyeShowSvg}
-              </button>
+            <div class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px] leading-snug text-slate-700">
+              <p><span class="text-slate-500">Rent Amount:</span> <strong class="font-mono font-semibold text-slate-900 tabular-nums">${esc(ro.rent.rentAmountFormatted)}</strong></p>
+              <p><span class="text-slate-500">Flat:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.flatName)}</strong></p>
+              <p><span class="text-slate-500">PNG Number:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.pngNumber)}</strong></p>
+              <p><span class="text-slate-500">PNG Meter:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.pngMeter)}</strong></p>
+              <p><span class="text-slate-500">PNG Fixed Rate:</span> <strong class="font-mono font-semibold text-slate-900 tabular-nums">${esc(ro.rent.pngFixedRateFormatted)}</strong></p>
+              <p><span class="text-slate-500">Water Number:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.waterNumber)}</strong></p>
+              <p><span class="text-slate-500">Water Meter:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.waterMeter)}</strong></p>
+              <p><span class="text-slate-500">Water Fixed Rate:</span> <strong class="font-mono font-semibold text-slate-900 tabular-nums">${esc(ro.rent.waterFixedRateFormatted)}</strong></p>
+              <p><span class="text-slate-500">Electricity Meter:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.electricityMeter)}</strong></p>
+              <p><span class="text-slate-500">Elec. Fixed Rate:</span> <strong class="font-mono font-semibold text-slate-900 tabular-nums">${esc(ro.rent.elecFixedRateFormatted)}</strong></p>
+              <p class="col-span-2 pt-0.5"><span class="text-slate-500">Address:</span> <strong class="font-semibold text-slate-900">${esc(ro.rent.address)}</strong></p>
+              <p class="col-span-2"><span class="text-slate-500">Owner Phone:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.ownerPhone)}</strong></p>
             </div>
-          </div>
-          <p id="cp-length-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.lengthError ? "" : "hidden"}">${esc(cpEval.lengthError)}</p>
-          <p id="cp-match-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.matchError ? "" : "hidden"}">${esc(cpEval.matchError)}</p>
-          <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer"><input id="cp-toggle-show" type="checkbox" ${cpVis.allVisible ? "checked" : ""} class="rounded border-slate-300" /><span>Show passwords</span></label>
-          <div><button type="submit" id="cp-save-btn" ${saveDisabled ? "disabled" : ""} class="rounded-xl bg-[#0F4C4C] hover:bg-[#0b3939] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs sm:text-sm py-2.5 px-5 cursor-pointer transition">${state.passwordFeedback.busy ? "Saving..." : "Save"}</button></div>
-        </form>
-      `;
-    } else if (act === "theme") {
-      activeFormHtml = `
-        <div class="mt-4 rounded-xl border border-slate-200 bg-[#F3F6F8] p-4 space-y-3">
-          <div class="flex items-center justify-between"><h4 class="font-display text-sm font-bold text-slate-900">Change Theme</h4><button type="button" data-profile-action="" class="text-xs font-semibold text-slate-500 cursor-pointer">Close</button></div>
-          <div class="grid grid-cols-3 gap-2.5">
-            ${themes.map((t) => `<button type="button" data-select-theme="${t.key}" class="rounded-xl border px-3 py-2.5 text-xs font-semibold cursor-pointer transition ${state.theme === t.key ? "bg-[#0F4C4C] border-[#0F4C4C] text-white" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"}">${esc(t.label)}</button>`).join("")}
-          </div>
+          </section>
+
+          <!-- Section 3: 3. FLAT LOCATION & INVENTORY -->
+          <section id="kh-ro-flat" class="kh-ro-card ${act === "record-flat" ? "kh-ro-card-focus" : ""}">
+            <div class="pb-2.5 border-b border-slate-100">
+              <h3 class="font-display text-xs sm:text-[13px] font-extrabold uppercase tracking-[0.04em] text-slate-900">3. FLAT LOCATION &amp; INVENTORY</h3>
+            </div>
+            <div class="mt-3 space-y-2.5 text-[12.5px] leading-snug text-slate-700">
+              <div>
+                <span class="kh-ro-subpill inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold">${esc(ro.flatInfo.bhkSummary)}</span>
+              </div>
+              <div class="space-y-1">
+                <p><span class="text-slate-500">Flat Location:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.flatLocation)}</strong></p>
+                <div class="flex flex-wrap items-center gap-x-5 gap-y-1">
+                  <p><span class="text-slate-500">Rooms:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.rooms)}</strong></p>
+                  <p><span class="text-slate-500">Kitchen:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.kitchen)}</strong></p>
+                  <p><span class="text-slate-500">Bathroom:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.bathroom)}</strong></p>
+                  <p><span class="text-slate-500">Hall:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.hall)}</strong></p>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 pt-2 border-t border-slate-100">
+                <p><span class="text-slate-500">Ceiling Fans:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.ceilingFans)}</strong></p>
+                <p><span class="text-slate-500">LED Bulbs:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.ledBulbs)}</strong></p>
+                <p><span class="text-slate-500">Geyser/Exhaust:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.geyserExhaust)}</strong></p>
+                <p><span class="text-slate-500">Door Keys:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.doorKeys)}</strong></p>
+                <p class="col-span-2"><span class="text-slate-500">Sub-Meter Seal:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.subMeterSeal)}</strong></p>
+                <p class="col-span-2"><span class="text-slate-500">Wall Paint &amp; Taps:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.wallPaintTaps)}</strong></p>
+              </div>
+            </div>
+          </section>
         </div>
       `;
     }
 
-    return `
-      <div class="space-y-6">
-        <!-- Light Purple & White Mix Profile Header Card -->
-        <section class="kh-card kh-light-purple-mix border border-purple-200 text-slate-900 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-          <div class="flex items-center gap-4 min-w-0">
-            <div class="h-16 w-16 rounded-2xl bg-purple-100/90 border border-purple-300 text-purple-900 font-display text-2xl font-bold flex items-center justify-center shrink-0 shadow-xs">${esc(initials)}</div>
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2">
-                <h2 class="font-display text-xl sm:text-2xl font-bold text-purple-950 truncate">${esc(displayName)}</h2>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#E6F4EA] text-[#137333]">✓ Verified Active</span>
-              </div>
-              <p class="mt-1 text-xs sm:text-sm text-purple-800/90 font-mono truncate">${esc(propName)} &middot; ${esc(flatName)}</p>
-              <p class="mt-1 text-xs text-purple-700/80 truncate">ID: <span class="font-mono font-semibold text-purple-900">${esc(s.uniqueId)}</span> &middot; ${esc(displayEmail)}</p>
-            </div>
-          </div>
-        </section>
+    // Dedicated Inline Sub-Pages for Account & Security (NO popup, NO accordion under button)
+    if (act === "email" || act === "password" || act === "theme") {
+      const pageMeta =
+        act === "email"
+          ? { title: "Change Personal Details", iconBg: "bg-[#38bdf8]" }
+          : act === "password"
+          ? { title: "Change Password", iconBg: "bg-[#f5b041]" }
+          : { title: "Change Theme", iconBg: "bg-[#2aa69a]" };
 
-        <!-- Section 1: Admin Record (Read-Only) -->
-        <section class="kh-card bg-white border border-slate-200/80 p-5 sm:p-6 space-y-5">
-          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+      let subPageBodyHtml = "";
+      if (act === "email") {
+        const resolvedEmail = s.email || f.email || f.renterEmail || "";
+        const initialMobilePrefixed = enforceMobilePrefix91(displayPhone);
+        const draft = state.profileDetailsDraft || {
+          displayName,
+          mobile: initialMobilePrefixed,
+          email: resolvedEmail,
+        };
+        const otpState = state.emailChangeOtp || {};
+        const isBusy = Boolean(state.profileFeedback.busy || otpState.busy);
+        subPageBodyHtml = `
+          <form id="mp-email-form" class="space-y-4">
             <div>
-              <h3 class="font-display text-base font-bold text-slate-900">Admin Record</h3>
-              <p class="text-xs text-slate-500">Read-only tenancy &amp; tariff record</p>
+              <label for="mp-details-name-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">Display Name</label>
+              <input id="mp-details-name-input" type="text" required value="${esc(draft.displayName ?? displayName)}" ${isBusy ? "disabled" : ""} placeholder="Enter display name" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#1d64d8] focus:outline-none" />
             </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F3F6F8] text-slate-600">Read-Only</span>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3.5 text-sm">
-            <div class="rounded-xl bg-[#F3F6F8] p-3.5">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Base Rent</p>
-              <p class="font-mono font-bold text-slate-900 text-base mt-1 tabular-nums">${formatINR(f.rentAmount || 0)}</p>
+            <div>
+              <label for="mp-details-mobile-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">Mobile No.</label>
+              <input id="mp-details-mobile-input" type="tel" inputmode="numeric" maxlength="14" value="${esc(enforceMobilePrefix91(draft.mobile ?? initialMobilePrefixed))}" ${isBusy ? "disabled" : ""} placeholder="+91 9876543210" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#1d64d8] focus:outline-none" />
             </div>
-            <div class="rounded-xl bg-[#F3F6F8] p-3.5">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Electricity</p>
-              <p class="font-mono font-bold text-slate-900 text-base mt-1 tabular-nums">${formatINR(f.electricityFixedRate || 0)}/unit</p>
+            <div>
+              <label for="mp-email-input" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">Email ID <span class="text-red-500" aria-hidden="true">*</span></label>
+              <input id="mp-email-input" type="email" required aria-required="true" value="${esc(draft.email ?? resolvedEmail)}" ${isBusy ? "disabled" : ""} placeholder="name@example.com" class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm focus:border-[#1d64d8] focus:outline-none" />
             </div>
-            <div class="rounded-xl bg-[#F3F6F8] p-3.5">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Water</p>
-              <p class="font-mono font-bold text-slate-900 text-base mt-1 tabular-nums">Flat ${formatINR(f.waterFixedRate || 0)}</p>
+            <div class="flex flex-wrap items-center gap-2.5 pt-1">
+              <button type="submit" id="mp-save-details-btn" ${isBusy ? "disabled" : ""} class="rounded-xl bg-[#1d64d8] hover:bg-[#1e40af] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-6 cursor-pointer transition">${isBusy ? "Saving..." : "Save Details"}</button>
             </div>
-            <div class="rounded-xl bg-[#F3F6F8] p-3.5">
-              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Joined Date</p>
-              <p class="font-mono font-bold text-slate-900 text-base mt-1">${esc(f.joinDate || "—")}</p>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
-            <div class="rounded-xl border border-slate-200/80 px-3.5 py-2.5"><span class="text-slate-500">Aadhaar:</span> <span class="font-mono font-semibold text-slate-800">${esc(f.aadhaarNumber || s.aadhaar || "Not recorded")}</span></div>
-            <div class="rounded-xl border border-slate-200/80 px-3.5 py-2.5"><span class="text-slate-500">Unit:</span> <span class="font-semibold text-slate-800">${esc(bhkText)}</span></div>
-            <div class="rounded-xl border border-slate-200/80 px-3.5 py-2.5"><span class="text-slate-500">Family / Mode:</span> <span class="font-semibold text-slate-800">${esc(f.totalFamilyMembers ?? 1)} · ${esc(f.rentPaymentMode || "Advance")}</span></div>
-          </div>
-
-          <div class="space-y-3 pt-2">
-            <h4 class="font-display text-sm font-bold text-slate-900">Verified Identity Documents</h4>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              ${cards
-                .map(
-                  (c) => `
-                <div class="rounded-xl border border-slate-200 overflow-hidden bg-[#F3F6F8]">
-                  <div class="px-3.5 py-2 bg-white border-b border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-800">
-                    <span>${esc(c.title)}</span>
-                    <span class="${c.url ? "text-[#137333]" : "text-slate-400"}">${c.url ? "✓ Verified" : "Pending"}</span>
-                  </div>
-                  ${
-                    c.url
-                      ? `<button type="button" data-zoom-src="${esc(c.url)}" data-zoom-title="${esc(c.title)}" class="aspect-[4/3] w-full bg-slate-900 block cursor-pointer"><img src="${esc(c.url)}" alt="${esc(c.title)}" class="h-full w-full object-cover" /></button>`
-                      : `<div class="aspect-[4/3] flex items-center justify-center text-xs text-slate-400">Not uploaded</div>`
-                  }
+            ${
+              otpState.pending
+                ? `
+              <div id="mp-email-otp-section" class="mt-2 rounded-xl border border-blue-200 bg-blue-50/75 p-4 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs font-semibold text-slate-800">Verify New Email ID</p>
+                  <span class="text-[11px] text-slate-500">Valid for 5 min</span>
                 </div>
-              `
-                )
+                <p class="text-xs text-slate-600">Enter the 6-digit OTP sent to <span class="font-mono font-semibold text-slate-800">${esc(otpState.targetEmail)}</span>.</p>
+                <div class="flex gap-2">
+                  <input id="mp-email-otp-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${esc(otpState.otp || "")}" ${isBusy ? "disabled" : ""} placeholder="Enter 6-digit OTP" class="flex-1 min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 font-mono text-sm tracking-[0.2em] focus:border-[#1d64d8] focus:outline-none" />
+                  <button type="button" id="mp-verify-email-otp-btn" ${isBusy ? "disabled" : ""} class="shrink-0 rounded-xl bg-[#1d64d8] hover:bg-[#1e40af] disabled:opacity-60 text-white font-semibold text-xs sm:text-sm py-2.5 px-4 cursor-pointer whitespace-nowrap">${otpState.busy ? "Verifying..." : "Verify OTP"}</button>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span>${Number(otpState.remainingToday || 0) > 0 ? `${otpState.remainingToday} OTP request${otpState.remainingToday === 1 ? "" : "s"} left today` : "Daily limit of 5 OTPs reached for this Gmail."}</span>
+                  <div class="flex items-center gap-3">
+                    ${Number(otpState.remainingToday || 0) > 0 ? `<button type="button" id="mp-resend-email-otp-btn" ${isBusy ? "disabled" : ""} class="font-semibold text-[#1d64d8] hover:underline cursor-pointer">Resend OTP</button>` : ""}
+                    <button type="button" id="mp-cancel-email-otp-btn" ${isBusy ? "disabled" : ""} class="font-semibold text-slate-500 hover:underline cursor-pointer">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            `
+                : ""
+            }
+          </form>
+        `;
+      } else if (act === "password") {
+        const cpDraft = state.passwordDraft || createInitialPasswordDraft();
+        const cpEval = evaluateChangePasswordInputs(cpDraft);
+        const cpVis = resolvePasswordFieldVisibility(cpDraft);
+        const cpCurrentType = cpVis.showCurrent ? "text" : "password";
+        const cpNewType = cpVis.showNew ? "text" : "password";
+        const cpConfirmType = cpVis.showConfirm ? "text" : "password";
+        const eyeShowSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
+        const eyeHideSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
+        const saveDisabled = Boolean(state.passwordFeedback.busy || !cpEval.canSave);
+        subPageBodyHtml = `
+          <form id="change-password-form" class="space-y-4">
+            <div>
+              <label for="cp-current" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">Current Password <span class="text-red-500" aria-hidden="true">*</span></label>
+              <div class="relative">
+                <input id="cp-current" type="${cpCurrentType}" required aria-required="true" value="${esc(cpDraft.currentPass || "")}" autocomplete="current-password" placeholder="Enter current password" class="w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm focus:border-[#1d64d8] focus:outline-none" />
+                <button type="button" id="cp-toggle-current" aria-label="${cpVis.showCurrent ? "Hide current password" : "Show current password"}" aria-pressed="${cpVis.showCurrent ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
+                  ${cpVis.showCurrent ? eyeHideSvg : eyeShowSvg}
+                </button>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label for="cp-new" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">New Password <span class="text-red-500" aria-hidden="true">*</span></label>
+                <div class="relative">
+                  <input id="cp-new" type="${cpNewType}" required aria-required="true" minlength="6" maxlength="20" value="${esc(cpDraft.newPass || "")}" autocomplete="new-password" placeholder="6–20 characters" class="w-full rounded-xl border ${cpEval.lengthError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#1d64d8]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none" />
+                  <button type="button" id="cp-toggle-new" aria-label="${cpVis.showNew ? "Hide new password" : "Show new password"}" aria-pressed="${cpVis.showNew ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
+                    ${cpVis.showNew ? eyeHideSvg : eyeShowSvg}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label for="cp-confirm" class="block text-[11px] font-bold uppercase tracking-[0.06em] text-slate-600 mb-1.5">Confirm New Password <span class="text-red-500" aria-hidden="true">*</span></label>
+                <div class="relative">
+                  <input id="cp-confirm" type="${cpConfirmType}" required aria-required="true" minlength="6" maxlength="20" value="${esc(cpDraft.confirmPass || "")}" autocomplete="new-password" placeholder="Re-enter new password" class="w-full rounded-xl border ${cpEval.matchError ? "border-red-400 focus:border-red-500" : "border-slate-300 focus:border-[#1d64d8]"} bg-white pl-3.5 pr-10 py-2.5 text-sm focus:outline-none" />
+                  <button type="button" id="cp-toggle-confirm" aria-label="${cpVis.showConfirm ? "Hide confirm password" : "Show confirm password"}" aria-pressed="${cpVis.showConfirm ? "true" : "false"}" class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer focus:outline-none">
+                    ${cpVis.showConfirm ? eyeHideSvg : eyeShowSvg}
+                  </button>
+                </div>
+              </div>
+            </div>
+            <p id="cp-length-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.lengthError ? "" : "hidden"}">${esc(cpEval.lengthError)}</p>
+            <p id="cp-match-error" role="alert" class="text-xs font-medium text-red-600 ${cpEval.matchError ? "" : "hidden"}">${esc(cpEval.matchError)}</p>
+            <div class="flex flex-wrap items-center gap-2.5 pt-1">
+              <button type="submit" id="cp-save-btn" ${saveDisabled ? "disabled" : ""} class="rounded-xl bg-[#1d64d8] hover:bg-[#1e40af] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs sm:text-sm py-2.5 px-6 cursor-pointer transition">${state.passwordFeedback.busy ? "Saving..." : "Save Password"}</button>
+            </div>
+          </form>
+        `;
+      } else if (act === "theme") {
+        const checkSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
+        subPageBodyHtml = `
+          <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              ${themes
+                .map((t) => {
+                  const isSelected = state.theme === t.key;
+                  return `
+                <button type="button" data-select-theme="${t.key}" aria-pressed="${isSelected ? "true" : "false"}" class="kh-theme-option ${isSelected ? "kh-theme-option-active" : ""}">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <span class="kh-theme-option-icon ${t.iconTone}">
+                      ${t.icon}
+                    </span>
+                    <div class="min-w-0 text-left">
+                      <span class="block text-sm font-bold leading-tight truncate kh-theme-option-title">${esc(t.label)}</span>
+                      <span class="block text-[11px] mt-0.5 truncate kh-theme-option-hint">${esc(t.hint)}</span>
+                    </div>
+                  </div>
+                  <span class="kh-theme-option-indicator" aria-hidden="true">
+                    ${isSelected ? checkSvg : ""}
+                  </span>
+                </button>
+              `;
+                })
                 .join("")}
             </div>
           </div>
-        </section>
+        `;
+      }
 
-        <!-- Section 2: Your Account & Preferences -->
-        <section class="kh-card bg-white border border-slate-200/80 p-5 sm:p-6">
-          <h3 class="font-display text-base font-bold text-slate-900 pb-3 border-b border-slate-100">Your Account &amp; Preferences</h3>
-          ${fb.error ? `<div role="alert" class="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 font-medium">${esc(fb.error)}</div>` : ""}
-          ${fb.success ? `<div role="status" class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 font-medium">${esc(fb.success)}</div>` : ""}
-
-          <div class="mt-3 divide-y divide-slate-100">
-            ${settingRows
-              .map(
-                (row) => `
-              <button type="button" data-profile-action="${row.key}" class="w-full py-3.5 px-2 flex items-center justify-between gap-3 rounded-xl hover:bg-slate-50 transition cursor-pointer text-left">
-                <div class="flex items-center gap-3 min-w-0">
-                  <span class="h-9 w-9 rounded-full ${row.iconBg} flex items-center justify-center shrink-0">${row.icon}</span>
-                  <div class="min-w-0">
-                    <p class="text-sm font-semibold text-slate-900">${esc(row.label)}</p>
-                    <p class="text-xs text-slate-500 truncate">${esc(row.val)}</p>
-                  </div>
-                </div>
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+      return `
+        <div class="kh-ro-shell space-y-3.5">
+          <div class="kh-ro-topbar flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex flex-wrap items-center gap-2 min-w-0">
+              <button type="button" data-profile-action="" class="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#1d64d8] hover:underline cursor-pointer whitespace-nowrap">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+                <span>Back to Profile</span>
               </button>
-            `
-              )
-              .join("")}
+              <span class="text-slate-300 select-none">|</span>
+              <span class="text-xs sm:text-[13px] font-bold text-slate-900 truncate">${esc(pageMeta.title)}</span>
+            </div>
           </div>
 
-          ${activeFormHtml}
+          <section class="kh-ro-card space-y-4">
+            <div class="flex items-center gap-3 pb-3 border-b border-slate-100">
+              <span class="kh-profile-icon-tile ${pageMeta.iconBg}">
+                ${
+                  act === "email"
+                    ? `<svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`
+                    : act === "password"
+                    ? `<svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>`
+                    : `<svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>`
+                }
+              </span>
+              <h3 class="font-display text-base font-bold text-slate-900">${esc(pageMeta.title)}</h3>
+            </div>
+            ${act !== "theme" && fb.error ? `<div role="alert" class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 font-medium">${esc(fb.error)}</div>` : ""}
+            ${act !== "theme" && fb.success ? `<div role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 font-medium">${esc(fb.success)}</div>` : ""}
+            ${subPageBodyHtml}
+          </section>
+        </div>
+      `;
+    }
 
-          <div class="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-            <span class="text-xs text-slate-500">Signed in with ID <span class="font-mono font-semibold text-slate-700">${esc(s.uniqueId)}</span></span>
-            <button type="button" data-action="logout" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs sm:text-sm font-semibold cursor-pointer transition">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
-              <span>Sign Out</span>
+    // Screen 1: Profile & Settings (full-width header + left/right columns on desktop, stacked on mobile)
+    const rawProfilePhotoUrl = resolveRenterPhotoUrl({
+      session: s,
+      flat: f,
+      renterDocs: state.renterDocs,
+    });
+    const profilePhotoUrl = normalizeDriveUrl(rawProfilePhotoUrl);
+    const profilePhotoFallbacks = profilePhotoUrl
+      ? getDriveImageFallbackUrls(rawProfilePhotoUrl)
+      : [];
+
+    return `
+      <div class="kh-profile-shell">
+        <!-- Section 1: Blue Profile & Settings Header + Avatar Card -->
+        <section class="kh-profile-hero-card">
+          <div class="kh-profile-blue-banner">
+            <h2 class="font-display text-xl sm:text-[22px] font-bold tracking-tight text-white">Profile &amp; Settings</h2>
+          </div>
+          <div class="px-5 py-4 flex items-center gap-3.5 bg-white">
+            <div class="kh-profile-avatar-circle">${
+              profilePhotoUrl
+                ? `<img src="${esc(profilePhotoUrl)}" alt="${esc(displayName)}" referrerpolicy="no-referrer" decoding="async" data-chat-img="1" data-fallbacks="${esc(JSON.stringify(profilePhotoFallbacks))}" data-fallback-idx="0" class="h-full w-full object-cover block" /><span data-chat-img-fallback="1" class="hidden">${esc(initials)}</span>`
+                : esc(initials)
+            }</div>
+            <div class="min-w-0">
+              <p class="font-display text-[15px] font-bold text-slate-900 truncate">${esc(displayName)}</p>
+              <p class="text-xs text-slate-500 truncate mt-0.5">${esc(displayEmail)}</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Section 2: APP & PREFERENCES -->
+        <section class="space-y-2.5">
+          <p class="kh-profile-group-label">APP &amp; PREFERENCES</p>
+          <div class="space-y-2.5">
+            <button type="button" data-profile-action="record-kyc" class="kh-profile-menu-row">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="kh-profile-icon-tile bg-[#2563eb]">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M9 12h6"/><path d="M9 16h4"/></svg>
+                </span>
+                <span class="text-sm font-semibold text-slate-900 truncate">Admin Record</span>
+              </div>
+              ${chevronSvg}
+            </button>
+
+            <button type="button" data-profile-action="record-rent" class="kh-profile-menu-row">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="kh-profile-icon-tile bg-[#3b82f6]">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+                </span>
+                <span class="text-sm font-semibold text-slate-900 truncate">Rent &amp; Utility Details</span>
+              </div>
+              ${chevronSvg}
+            </button>
+
+            <button type="button" data-profile-action="record-flat" class="kh-profile-menu-row">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="kh-profile-icon-tile bg-[#4f67d8]">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                </span>
+                <span class="text-sm font-semibold text-slate-900 truncate">Flat &amp; Inventory Info</span>
+              </div>
+              ${chevronSvg}
+            </button>
+          </div>
+        </section>
+
+        <!-- Section 3: ACCOUNT & SECURITY -->
+        <section class="space-y-2.5">
+          <p class="kh-profile-group-label">ACCOUNT &amp; SECURITY</p>
+          <div class="space-y-2.5">
+            <button type="button" data-profile-action="email" class="kh-profile-menu-row">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="kh-profile-icon-tile bg-[#38bdf8]">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                </span>
+                <span class="text-sm font-semibold text-slate-900 truncate">Change Personal Details</span>
+              </div>
+              ${chevronSvg}
+            </button>
+
+            <button type="button" data-profile-action="password" class="kh-profile-menu-row">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="kh-profile-icon-tile bg-[#f5b041]">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></svg>
+                </span>
+                <span class="text-sm font-semibold text-slate-900 truncate">Change Password</span>
+              </div>
+              ${chevronSvg}
+            </button>
+
+            <button type="button" data-profile-action="theme" class="kh-profile-menu-row">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="kh-profile-icon-tile bg-[#2aa69a]">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/></svg>
+                </span>
+                <span class="text-sm font-semibold text-slate-900 truncate">Change Theme</span>
+              </div>
+              ${chevronSvg}
+            </button>
+          </div>
+
+          <div class="pt-3">
+            <button type="button" data-action="logout" class="kh-profile-logout-btn">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+              <span>Log Out This Device</span>
             </button>
           </div>
         </section>

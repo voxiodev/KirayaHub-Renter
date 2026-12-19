@@ -118,4 +118,10 @@ test("togglePasswordVisibilityField toggles New and Confirm password visibility 
   assert.equal(hidNewAfterAll.showNewPass, false);
   assert.equal(hidNewAfterAll.showConfirmPass, true);
   assert.equal(hidNewAfterAll.showPass, false);
+
+  const onlyCurrent = togglePasswordVisibilityField(initial, "current");
+  assert.equal(onlyCurrent.showCurrentPass, true);
+  assert.equal(onlyCurrent.showNewPass, false);
+  assert.equal(onlyCurrent.showConfirmPass, false);
+  assert.equal(resolvePasswordFieldVisibility(onlyCurrent).showCurrent, true);
 });

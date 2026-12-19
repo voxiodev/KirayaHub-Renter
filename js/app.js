@@ -17,6 +17,10 @@ import {
   configureFirebaseAuthPersistence,
 } from "./config.js";
 import {
+  mountMeterConsumptionChart,
+  unmountMeterConsumptionChart,
+} from "./meter-chart.js";
+import {
   sanitizeUserFacingMessage,
   showToast,
   matchUid,
@@ -93,6 +97,8 @@ import {
   buildAppsScriptLinkPayload,
 } from "./forgot-password-helpers.js";
 import {
+  MOBILE_PREFIX_91,
+  enforceMobilePrefix91,
   decidePersonalDetailsSaveAction,
   buildPersonalDetailsFirestorePatch,
 } from "./profile-details-helpers.js";
@@ -204,9 +210,13 @@ export function render(options = {}) {
   }
   const root = document.getElementById("app");
   if (!root) return;
+  unmountMeterConsumptionChart();
   root.innerHTML = state.session ? renderPortal() : renderLogin();
   bindEvents();
   mountPaymentRoseEffects();
+  if (state.session && state.activeTab === "upload-photo") {
+    mountMeterConsumptionChart("kh-meter-trend-chart-root", state.bills);
+  }
 
   // Render QR canvases if visible
   ["upi-qr-canvas", "receipt-qr-canvas"].forEach((id) => {
@@ -659,10 +669,28 @@ export function bindEvents() {
         state.profileMenuOpen = false;
         state.profileModalOpen = false;
         state.activeTab = "profile";
+        state.profileAction = "";
         state.profileFeedback = { error: "", success: "", busy: false };
         state.passwordFeedback = { error: "", success: "", busy: false };
         state.passwordDraft = createInitialPasswordDraft();
         render();
+      }
+      if (act === "download-renter-photo") {
+        const photoUrl = String(btn.dataset.photoUrl || "").trim();
+        if (!photoUrl) {
+          showToast("No renter photo uploaded yet.", "info", { title: "Photo Unavailable" });
+          return;
+        }
+        try {
+          const link = document.createElement("a");
+          link.href = photoUrl;
+          link.download = `Renter-Photo-${String(state.session?.uniqueId || "renter").replace(/[^a-zA-Z0-9_-]+/g, "")}.jpg`;
+          link.rel = "noopener noreferrer";
+          link.click();
+          showToast("Photo download started.", "success", { title: "Download Photo" });
+        } catch (_) {
+          showToast("Could not download renter photo.", "error", { title: "Download Failed" });
+        }
       }
       if (act === "open-upi-pay") {
         const upiId = btn.dataset.upiId || "";
@@ -1371,6 +1399,27 @@ export function bindEvents() {
         remainingToday: 5,
       };
       render({ historyMode: nextAction ? "push" : "pop-if-back" });
+      if (nextAction === "record-rent" || nextAction === "record-flat") {
+        const targetId = nextAction === "record-rent" ? "kh-ro-rent" : "kh-ro-flat";
+        requestAnimationFrame(() => {
+          const el = document.getElementById(targetId);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        });
+      } else if (
+        nextAction === "record-kyc" ||
+        nextAction === "email" ||
+        nextAction === "password" ||
+        nextAction === "theme" ||
+        nextAction === ""
+      ) {
+        requestAnimationFrame(() => {
+          try {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          } catch (_) {}
+        });
+      }
     })
   );
 
@@ -1382,10 +1431,10 @@ export function bindEvents() {
       const labelMap = { dark: "Dark Mode", light: "White Mode", system: "System" };
       state.profileFeedback = {
         error: "",
-        success: `Theme switched to ${labelMap[chosen] || "White Mode"}.`,
+        success: "",
         busy: false,
       };
-      showToast(state.profileFeedback.success, "success", { title: "Theme Updated" });
+      showToast(`Theme switched to ${labelMap[chosen] || "White Mode"}.`, "success", { title: "Theme Updated" });
       render();
     })
   );
@@ -1448,10 +1497,124 @@ export function bindEvents() {
       };
     };
 
-    ["mp-details-name-input", "mp-details-mobile-input", "mp-email-input"].forEach((id) => {
+    ["mp-details-name-input", "mp-email-input"].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("input", syncDetailsDraft);
     });
+
+    const mobileInputEl = document.getElementById("mp-details-mobile-input");
+    if (mobileInputEl) {
+      const prefixLen = MOBILE_PREFIX_91.length; // 4 ("+91 ")
+      const clampCaret = (pos) => {
+        try {
+          const safePos = Math.max(prefixLen, Math.min(pos, mobileInputEl.value.length));
+          mobileInputEl.setSelectionRange(safePos, safePos);
+        } catch (_) {}
+      };
+      const applyPrefixedValue = (rawVal, nextCaretPos) => {
+        const nextVal = enforceMobilePrefix91(rawVal);
+        mobileInputEl.value = nextVal;
+        if (typeof nextCaretPos === "number") {
+          clampCaret(nextCaretPos);
+        }
+        syncDetailsDraft();
+      };
+
+      if (!mobileInputEl.value.startsWith(MOBILE_PREFIX_91)) {
+        mobileInputEl.value = enforceMobilePrefix91(mobileInputEl.value);
+      }
+
+      const guardSelection = () => {
+        setTimeout(() => {
+          try {
+            const start = mobileInputEl.selectionStart ?? mobileInputEl.value.length;
+            const end = mobileInputEl.selectionEnd ?? start;
+            if (start < prefixLen && start === end) {
+              clampCaret(prefixLen);
+            } else if (start < prefixLen && end > prefixLen) {
+              mobileInputEl.setSelectionRange(prefixLen, end);
+            }
+          } catch (_) {}
+        }, 0);
+      };
+      mobileInputEl.addEventListener("focus", guardSelection);
+      mobileInputEl.addEventListener("click", guardSelection);
+
+      mobileInputEl.addEventListener("keydown", (ev) => {
+        const start = mobileInputEl.selectionStart ?? mobileInputEl.value.length;
+        const end = mobileInputEl.selectionEnd ?? start;
+
+        if (ev.key === "Home" && !ev.shiftKey) {
+          ev.preventDefault();
+          clampCaret(prefixLen);
+          return;
+        }
+        if (ev.key === "ArrowLeft" && !ev.shiftKey && start <= prefixLen && end <= prefixLen) {
+          ev.preventDefault();
+          clampCaret(prefixLen);
+          return;
+        }
+        if (ev.key === "Backspace") {
+          if (start <= prefixLen && end <= prefixLen) {
+            ev.preventDefault();
+            clampCaret(prefixLen);
+            return;
+          }
+          if (start < prefixLen && end > prefixLen) {
+            ev.preventDefault();
+            const val = mobileInputEl.value;
+            applyPrefixedValue(val.slice(0, prefixLen) + val.slice(end), prefixLen);
+            return;
+          }
+        }
+        if (ev.key === "Delete" && start < prefixLen) {
+          ev.preventDefault();
+          if (end > prefixLen) {
+            const val = mobileInputEl.value;
+            applyPrefixedValue(val.slice(0, prefixLen) + val.slice(end), prefixLen);
+          } else {
+            clampCaret(prefixLen);
+          }
+          return;
+        }
+        if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+          if (!/^\d$/.test(ev.key)) {
+            ev.preventDefault();
+            return;
+          }
+          if (start < prefixLen) {
+            ev.preventDefault();
+            const val = mobileInputEl.value;
+            const replaceEnd = Math.max(prefixLen, end);
+            applyPrefixedValue(
+              val.slice(0, prefixLen) + ev.key + val.slice(replaceEnd),
+              prefixLen + 1
+            );
+          }
+        }
+      });
+
+      mobileInputEl.addEventListener("paste", (ev) => {
+        ev.preventDefault();
+        const pasted = ev.clipboardData?.getData("text") || "";
+        const start = Math.max(prefixLen, mobileInputEl.selectionStart ?? mobileInputEl.value.length);
+        const end = Math.max(start, mobileInputEl.selectionEnd ?? start);
+        const val = mobileInputEl.value;
+        const nextRaw = val.slice(0, start) + pasted + val.slice(end);
+        applyPrefixedValue(nextRaw, enforceMobilePrefix91(nextRaw).length);
+      });
+
+      mobileInputEl.addEventListener("input", () => {
+        const curStart = mobileInputEl.selectionStart ?? mobileInputEl.value.length;
+        const beforeVal = mobileInputEl.value;
+        const nextVal = enforceMobilePrefix91(beforeVal);
+        if (nextVal !== beforeVal) {
+          mobileInputEl.value = nextVal;
+        }
+        clampCaret(Math.max(prefixLen, curStart));
+        syncDetailsDraft();
+      });
+    }
 
     const sendEmailChangeOtp = async ({ targetEmail, displayName, mobile }) => {
       const s = state.session;
@@ -1754,6 +1917,7 @@ export function bindEvents() {
   const cpMatchErrEl = document.getElementById("cp-match-error");
   const cpSaveBtn = document.getElementById("cp-save-btn");
   const cpToggleShow = document.getElementById("cp-toggle-show");
+  const cpToggleCurrent = document.getElementById("cp-toggle-current");
   const cpToggleNew = document.getElementById("cp-toggle-new");
   const cpToggleConfirm = document.getElementById("cp-toggle-confirm");
 
@@ -1766,6 +1930,14 @@ export function bindEvents() {
     if (cpNewEl) cpNewEl.type = vis.showNew ? "text" : "password";
     if (cpConfirmEl) cpConfirmEl.type = vis.showConfirm ? "text" : "password";
     if (cpToggleShow) cpToggleShow.checked = vis.allVisible;
+    if (cpToggleCurrent) {
+      cpToggleCurrent.setAttribute(
+        "aria-label",
+        vis.showCurrent ? "Hide current password" : "Show current password"
+      );
+      cpToggleCurrent.setAttribute("aria-pressed", vis.showCurrent ? "true" : "false");
+      cpToggleCurrent.innerHTML = vis.showCurrent ? cpEyeHideSvg : cpEyeShowSvg;
+    }
     if (cpToggleNew) {
       cpToggleNew.setAttribute("aria-label", vis.showNew ? "Hide new password" : "Show new password");
       cpToggleNew.setAttribute("aria-pressed", vis.showNew ? "true" : "false");
@@ -1829,6 +2001,13 @@ export function bindEvents() {
     }
   });
 
+  if (cpToggleCurrent) {
+    cpToggleCurrent.addEventListener("click", () => {
+      state.passwordDraft = togglePasswordVisibilityField(state.passwordDraft, "current");
+      syncChangePasswordVisibilityDom();
+    });
+  }
+
   if (cpToggleNew) {
     cpToggleNew.addEventListener("click", () => {
       state.passwordDraft = togglePasswordVisibilityField(state.passwordDraft, "new");
@@ -1849,6 +2028,7 @@ export function bindEvents() {
       state.passwordDraft = {
         ...(state.passwordDraft || createInitialPasswordDraft()),
         showPass: checked,
+        showCurrentPass: checked,
         showNewPass: checked,
         showConfirmPass: checked,
       };

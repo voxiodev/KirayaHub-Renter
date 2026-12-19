@@ -14,13 +14,16 @@ export function createInitialPasswordDraft() {
     newPass: "",
     confirmPass: "",
     showPass: false,
+    showCurrentPass: false,
     showNewPass: false,
     showConfirmPass: false,
   };
 }
 
 export function resolvePasswordFieldVisibility(draft = {}) {
-  const showCurrent = Boolean(draft?.showPass);
+  const showCurrent = Boolean(
+    typeof draft?.showCurrentPass === "boolean" ? draft.showCurrentPass : draft?.showPass
+  );
   const showNew = Boolean(
     typeof draft?.showNewPass === "boolean" ? draft.showNewPass : draft?.showPass
   );
@@ -42,8 +45,17 @@ export function togglePasswordVisibilityField(draft = {}, target = "new") {
     return {
       ...draft,
       showPass: nextAll,
+      showCurrentPass: nextAll,
       showNewPass: nextAll,
       showConfirmPass: nextAll,
+    };
+  }
+  if (target === "current") {
+    const nextCurrent = !current.showCurrent;
+    return {
+      ...draft,
+      showCurrentPass: nextCurrent,
+      showPass: nextCurrent && current.showNew && current.showConfirm,
     };
   }
   if (target === "new") {

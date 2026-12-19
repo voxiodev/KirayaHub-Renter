@@ -9,6 +9,7 @@ import {
   clearSessionFromStorage,
   getScopedStoresForSession,
 } from "./session-persistence.js";
+import { isValidProfileAction } from "./profile-details-helpers.js";
 
 /* ======================================================================
  * PERSISTENCE LOADERS (SESSION, THEME, BRANDING, UI & WORKSPACE CACHE)
@@ -170,11 +171,7 @@ export function loadStoredUiState(session = null) {
       if (p && typeof p === "object") {
         base = {
           activeTab: normalizePortalTab(p.activeTab || rawTab, "dashboard"),
-          profileAction:
-            typeof p.profileAction === "string" &&
-            ["", "name", "email", "password", "theme"].includes(p.profileAction)
-              ? p.profileAction
-              : "",
+          profileAction: isValidProfileAction(p.profileAction) ? p.profileAction : "",
           chatOpen: Boolean(p.chatOpen),
           notifsOpen: Boolean(p.notifsOpen),
           contactOpen: Boolean(p.contactOpen),
@@ -204,11 +201,7 @@ export function saveStoredUiState() {
     const activeTab = normalizePortalTab(state.activeTab, "dashboard");
     const payload = {
       activeTab,
-      profileAction:
-        typeof state.profileAction === "string" &&
-        ["", "name", "email", "password", "theme"].includes(state.profileAction)
-          ? state.profileAction
-          : "",
+      profileAction: isValidProfileAction(state.profileAction) ? state.profileAction : "",
       chatOpen: Boolean(state.chatOpen),
       notifsOpen: Boolean(state.notifsOpen),
       contactOpen: Boolean(state.contactOpen),
@@ -244,11 +237,7 @@ export function buildHomeHistorySnapshot() {
 
 export function buildNavHistorySnapshot(s) {
   const activeTab = normalizePortalTab(s?.activeTab, "dashboard");
-  const profileAction =
-    typeof s?.profileAction === "string" &&
-    ["", "name", "email", "password", "theme"].includes(s.profileAction)
-      ? s.profileAction
-      : "";
+  const profileAction = isValidProfileAction(s?.profileAction) ? s.profileAction : "";
   const selectedReceiptId = s?.selectedReceipt?.id
     ? String(s.selectedReceipt.id)
     : typeof s?.selectedReceiptId === "string"
