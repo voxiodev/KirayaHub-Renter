@@ -10,6 +10,7 @@ import {
   removeDownloadedReceiptEntry,
   buildPaymentHistoryCsv,
   buildDownloadableReceiptHtml,
+  resolveBillPaymentDateLabel,
 } from "./payment-history-helpers.js";
 
 const sampleBills = [
@@ -193,3 +194,39 @@ test("formatMonthYear and buildPaymentHistoryLedger expose receiptMonthYear", ()
   assert.equal(decUtr.receiptMonthYear, "December 2026");
   assert.equal(novBill.receiptMonthYear, "November 2026");
 });
+
+test("buildPaymentHistoryLedger derives payDateLabel from paymentDate, installments, and UTR date", () => {
+  const ledger = buildPaymentHistoryLedger({
+    bills: [
+      { ...sampleBills[0], paymentDate: "2026-12-10" },
+      { ...sampleBills[1], installments: [{ paymentDate: "2026-11-08", amount: 13400 }] },
+      { id: "BILL-UNPAID", billingMonth: "2026-10-01", baseRent: 12000, status: "Due" },
+    ],
+    myUtrs: sampleUtrs,
+  });
+  assert.equal(ledger.find((e) => e.id === "bill_BILL-2026-12").payDateLabel, "10 Dec 2026");
+  assert.equal(ledger.find((e) => e.id === "bill_BILL-2026-11").payDateLabel, "08 Nov 2026");
+  assert.equal(ledger.find((e) => e.id === "bill_BILL-UNPAID").payDateLabel, "—");
+  assert.equal(ledger.find((e) => e.id === "bill_BILL-UNPAID").receiptMonthYear, "October 2026");
+  assert.equal(ledger.find((e) => e.id === "utr_UTR_1").payDateLabel, "05 Dec 2026");
+});
+
+test("resolveBillPaymentDateLabel resolves bill paymentDate, installment date, and linked UTR date in DD MMM YYYY", () => {
+  assert.equal(
+    resolveBillPaymentDateLabel({ id: "B1", paymentDate: "2026-12-05" }, sampleUtrs),
+    "05 Dec 2026"
+  );
+  assert.equal(
+    resolveBillPaymentDateLabel(
+      { id: "B2", installments: [{ paymentDate: "2026-11-08", amount: 5000 }] },
+      sampleUtrs
+    ),
+    "08 Nov 2026"
+  );
+  assert.equal(
+    resolveBillPaymentDateLabel({ id: "BILL-2026-11" }, sampleUtrs),
+    "04 Nov 2026"
+  );
+  assert.equal(resolveBillPaymentDateLabel({ id: "NO-DATE" }, sampleUtrs), "");
+});
+

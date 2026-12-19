@@ -228,6 +228,53 @@ function parseSortableTime(item) {
   return 0;
 }
 
+export function resolveBillPaymentDateLabel(bill, myUtrs = []) {
+  const b = bill || {};
+  const installments = Array.isArray(b.installments) ? b.installments : [];
+  const lastInstallment = installments.length ? installments[installments.length - 1] : null;
+  const directRaw =
+    b.paymentDate ??
+    b.paidDate ??
+    b.lastPaymentDate ??
+    b.paidAt ??
+    b.paidAtMs ??
+    b.paymentDateMs ??
+    lastInstallment?.paymentDate ??
+    lastInstallment?.date ??
+    lastInstallment?.paidAt ??
+    lastInstallment?.createdAtMs ??
+    "";
+  const directLabel = formatDateDDMMMYYYY(directRaw);
+  if (directLabel) return directLabel;
+
+  const billId = String(b.id || "").trim();
+  if (billId && Array.isArray(myUtrs) && myUtrs.length) {
+    const linked = myUtrs.filter(
+      (u) => u && String(u.receiptId || "").trim() === billId
+    );
+    const preferred =
+      linked.find((u) => {
+        const st = normalizeTransactionStatus(u.status);
+        return st === "Paid";
+      }) ||
+      linked.find((u) => normalizeTransactionStatus(u.status) !== "Rejected") ||
+      null;
+    if (preferred) {
+      const utrRaw =
+        preferred.paymentDate ??
+        preferred.date ??
+        preferred.paidAtMs ??
+        preferred.paymentDateMs ??
+        preferred.createdAtMs ??
+        preferred.createdAt ??
+        "";
+      const utrLabel = formatDateDDMMMYYYY(utrRaw);
+      if (utrLabel) return utrLabel;
+    }
+  }
+  return "";
+}
+
 export function buildPaymentHistoryLedger({
   bills = [],
   myUtrs = [],
@@ -264,6 +311,7 @@ export function buildPaymentHistoryLedger({
       formatDateDDMMMYYYY(rawBillDate) || formatDateDDMMMYYYY(rs.issuedDate) || monthLabel;
     const receiptMonthYear =
       formatMonthYear(b.billingMonth || b.monthLabel || rawBillDate) || monthLabel;
+    const payDateLabel = resolveBillPaymentDateLabel(b) || "—";
 
     entries.push({
       id: `bill_${b.id}`,
@@ -273,6 +321,7 @@ export function buildPaymentHistoryLedger({
       receiptMonthYear,
       displayDate,
       dateLabel: rs.issuedDate,
+      payDateLabel,
       sortMs: parseSortableTime(b),
       billedAmount: rs.grandTotal,
       paidAmount: rs.paidAmount,
@@ -308,6 +357,10 @@ export function buildPaymentHistoryLedger({
     const displayDate = formatDateDDMMMYYYY(rawUtrDate) || utrBillingMonth;
     const receiptMonthYear =
       formatMonthYear(u.billingMonth || rawUtrDate) || utrBillingMonth;
+    const payDateLabel =
+      formatDateDDMMMYYYY(
+        u.paymentDate ?? u.date ?? u.paidAt ?? u.paidAtMs ?? u.paymentDateMs ?? u.createdAt
+      ) || "—";
 
     entries.push({
       id: `utr_${u.id || u.utrNumber || Date.now()}`,
@@ -317,6 +370,7 @@ export function buildPaymentHistoryLedger({
       receiptMonthYear,
       displayDate,
       dateLabel: String(u.paymentDate || u.date || "—").trim(),
+      payDateLabel,
       sortMs: parseSortableTime(u),
       billedAmount: toNum(u.amount, 0),
       paidAmount: status === "Paid" ? toNum(u.amount, 0) : 0,

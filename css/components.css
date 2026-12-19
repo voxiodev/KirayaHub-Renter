@@ -1190,3 +1190,42 @@ html[data-theme="dark"] .kh-contact-icon-slate {
   background-color: rgba(148, 163, 184, 0.16);
   color: #cbd5e1;
 }
+
+/* Visible left-to-right horizontal scrollbar ONLY inside the Payment History ledger box */
+[data-testid="payment-history-view"] .kh-ph-table-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #64748b #e2e8f0;
+  -ms-overflow-style: auto;
+  -webkit-overflow-scrolling: touch;
+}
+[data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar {
+  display: block;
+  height: 8px;
+  width: 0;
+}
+[data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar:vertical {
+  display: none;
+  width: 0;
+}
+[data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar-track {
+  background: #e2e8f0;
+  border-radius: 9999px;
+}
+[data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar-thumb {
+  background: #64748b;
+  border-radius: 9999px;
+}
+[data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: #0f4c4c;
+}
+html[data-theme="dark"] [data-testid="payment-history-view"] .kh-ph-table-scroll {
+  scrollbar-color: #64748b #1e293b;
+}
+html[data-theme="dark"] [data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar-track {
+  background: #1e293b;
+}
+html[data-theme="dark"] [data-testid="payment-history-view"] .kh-ph-table-scroll::-webkit-scrollbar-thumb {
+  background: #64748b;
+}

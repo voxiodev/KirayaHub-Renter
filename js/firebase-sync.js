@@ -45,6 +45,7 @@ import {
   parseMessageTimestamp,
 } from "./chat.js";
 import { buildChatRoomId } from "./utils.js";
+import { resolveBackendContactSetting } from "./contact-helpers.js";
 
 /* ======================================================================
  * LISTENER LIFECYCLE & RENDER CALLBACKS
@@ -149,30 +150,10 @@ export async function refreshAppsScriptData(options = {}) {
     state.allUtrNumbers = allUtrs.map((u) => String(u.utrNumber || "").trim()).filter(Boolean);
     state.myUtrs = allUtrs.filter((u) => matchUid(u.uniqueId, uid));
 
-    const contacts = Array.isArray(contactRes.data) ? contactRes.data : [];
-    const propScope = prop?.id ? `prop:${prop.id}`.toLowerCase() : "";
-    const matchedContact =
-      (propScope && contacts.find((c) => String(c.scopeKey || "").toLowerCase() === propScope)) ||
-      contacts.find((c) => String(c.scopeKey || "").toLowerCase() === "all") ||
-      contacts[0] ||
-      null;
-
-    if (matchedContact && (matchedContact.phone || matchedContact.email || matchedContact.name)) {
-      state.contactInfo = {
-        ...matchedContact,
-        phone: matchedContact.phone || prop?.ownerPhone || "",
-        address: matchedContact.address || prop?.address || "",
-      };
-    } else if (prop) {
-      state.contactInfo = {
-        scopeLabel: prop.name || "Property Management",
-        name: prop.upiDisplayName || `${prop.name} Admin`,
-        phone: prop.ownerPhone || "",
-        email: "",
-        secondaryPhone: "",
-        address: prop.address || "",
-      };
-    }
+    state.contactInfo = resolveBackendContactSetting(
+      contactRes,
+      prop?.id || propId || ""
+    );
 
     if (state.selectedReceiptId) {
       state.selectedReceipt =

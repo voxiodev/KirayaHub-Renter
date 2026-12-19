@@ -24,26 +24,72 @@ export function getOfficeInitials(name) {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-export function resolveContactModalData(contactInfo, property) {
+export function hasUploadedContactFields(record) {
+  if (!record || typeof record !== "object") return false;
+  return [
+    record.officeName,
+    record.contactName,
+    record.name,
+    record.primaryPhone,
+    record.phone,
+    record.supportEmail,
+    record.email,
+    record.whatsapp,
+    record.whatsappNo,
+    record.whatsappNumber,
+    record.whatsApp,
+    record.secondaryPhone,
+    record.officeAddress,
+    record.propertyAddress,
+    record.address,
+  ].some((v) => cleanStr(v) !== "");
+}
+
+export function resolveBackendContactSetting(contactRes, propertyId = "") {
+  const rawData =
+    contactRes && typeof contactRes === "object" && "data" in contactRes
+      ? contactRes.data
+      : contactRes;
+
+  let list = [];
+  if (Array.isArray(rawData)) {
+    list = rawData;
+  } else if (rawData && typeof rawData === "object") {
+    if (Array.isArray(rawData.contacts)) list = rawData.contacts;
+    else if (Array.isArray(rawData.settings)) list = rawData.settings;
+    else if (Array.isArray(rawData.items)) list = rawData.items;
+    else if (hasUploadedContactFields(rawData)) list = [rawData];
+  }
+
+  const nonEmptyContacts = list.filter((c) => hasUploadedContactFields(c));
+  if (!nonEmptyContacts.length) return null;
+
+  const pid = cleanStr(propertyId);
+  const propScope = pid ? `prop:${pid}`.toLowerCase() : "";
+  const matched =
+    (propScope &&
+      nonEmptyContacts.find(
+        (c) => cleanStr(c.scopeKey).toLowerCase() === propScope
+      )) ||
+    nonEmptyContacts.find((c) => cleanStr(c.scopeKey).toLowerCase() === "all") ||
+    nonEmptyContacts[0] ||
+    null;
+
+  return matched ? { ...matched } : null;
+}
+
+export function resolveContactModalData(contactInfo, _property = null) {
   const c = contactInfo && typeof contactInfo === "object" ? contactInfo : null;
-  const p = property && typeof property === "object" ? property : null;
 
   const officeName = cleanStr(
-    c?.officeName ||
-      c?.contactName ||
-      c?.name ||
-      p?.upiDisplayName ||
-      p?.name ||
-      ""
+    c?.officeName || c?.contactName || c?.name || ""
   );
 
-  const primaryPhone = cleanStr(
-    c?.primaryPhone || c?.phone || p?.ownerPhone || ""
-  );
+  const primaryPhone = cleanStr(c?.primaryPhone || c?.phone || "");
 
   const supportEmail = cleanStr(c?.supportEmail || c?.email || "");
 
-  const explicitWhatsApp = cleanStr(
+  const whatsappNo = cleanStr(
     c?.whatsapp ||
       c?.whatsappNo ||
       c?.whatsappNumber ||
@@ -51,14 +97,12 @@ export function resolveContactModalData(contactInfo, property) {
       c?.secondaryPhone ||
       ""
   );
-  const whatsappNo = explicitWhatsApp || primaryPhone;
-  const whatsappIsFallback = Boolean(!explicitWhatsApp && primaryPhone);
 
   const officeAddress = cleanStr(
-    c?.officeAddress || c?.propertyAddress || c?.address || p?.address || ""
+    c?.officeAddress || c?.propertyAddress || c?.address || ""
   );
 
-  const rawScope = cleanStr(c?.scopeLabel || p?.name || "");
+  const rawScope = cleanStr(c?.scopeLabel || "");
   const scopeLabel =
     rawScope && rawScope.toLowerCase() !== officeName.toLowerCase()
       ? rawScope
@@ -71,7 +115,7 @@ export function resolveContactModalData(contactInfo, property) {
   return {
     hasAnyData,
     officeName: officeName || (hasAnyData ? "Property Admin" : ""),
-    officeInitials: getOfficeInitials(officeName || p?.name || "KH"),
+    officeInitials: getOfficeInitials(officeName || "KH"),
     scopeLabel,
     primaryPhone,
     primaryPhoneHref: formatDialHref(primaryPhone),
@@ -79,7 +123,7 @@ export function resolveContactModalData(contactInfo, property) {
     supportEmailHref: supportEmail ? `mailto:${supportEmail}` : "",
     whatsappNo,
     whatsappHref: formatWhatsAppUrl(whatsappNo),
-    whatsappIsFallback,
+    whatsappIsFallback: false,
     officeAddress,
   };
 }

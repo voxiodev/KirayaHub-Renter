@@ -645,6 +645,9 @@ export function bindEvents() {
         state.mobileMenuOpen = false;
         state.contactOpen = true;
         render();
+        if (!state.loadingWorkspace) {
+          void refreshAppsScriptData({ silent: true });
+        }
       }
       if (act === "toggle-mobile-menu") {
         const opening = !state.mobileMenuOpen;

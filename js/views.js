@@ -30,6 +30,7 @@ import {
 import { pwaState } from "./pwa.js";
 import { renderMaintenanceTab } from "./view-maintenance.js";
 import { renderPaymentHistoryTab } from "./view-payment-history.js";
+import { resolveBillPaymentDateLabel } from "./payment-history-helpers.js";
 import { resolveContactModalData } from "./contact-helpers.js";
 import {
   createInitialPasswordDraft,
@@ -1682,13 +1683,23 @@ export function renderOverlays() {
         bg: "#ee4e64",
         icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4.5 w-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
       },
+      {
+        title: "Total",
+        sub: rs.carryForward !== 0 ? "Current charges + carry-forward" : "Total billed for this period",
+        amount: formatINR(rs.grandTotal),
+        amountClass: "kh-receipt-ink",
+        bg: "#0f4c4c",
+        icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4.5 w-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>`,
+      },
     ];
 
     if (rs.paidAmount > 0) {
+      const paidDateLabel = resolveBillPaymentDateLabel(b, state.myUtrs);
       chargeRows.push({
         title: "Amount Paid",
         sub: "Verified payments credited",
         amount: `-${formatINR(rs.paidAmount)}`,
+        amountSub: paidDateLabel || "",
         amountClass: "text-[#15803d]",
         bg: "#16a34a",
         icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4.5 w-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`,
@@ -1706,13 +1717,13 @@ export function renderOverlays() {
     html += `
       <div class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-[2px] flex items-center justify-center p-2 sm:p-3 overflow-y-auto" data-close-overlay="receipt">
         <div class="kh-receipt-modal-shell w-full max-w-[750px] shadow-2xl overflow-hidden my-auto" onclick="event.stopPropagation()">
-          <!-- Compact Print, Download & Close Action Bar -->
+          <!-- Compact Close Action Bar -->
           <div class="no-print kh-receipt-toolbar px-4 sm:px-5 py-2 flex justify-between items-center gap-3">
             <span class="font-display text-xs sm:text-sm font-semibold tracking-wide text-teal-50 truncate">Rent Receipt &middot; ${esc(billMonthYear)}</span>
             <div class="flex items-center gap-2 shrink-0">
-              <button type="button" data-download-receipt="${esc(b.id)}" class="px-3 py-1.5 rounded-lg bg-white text-[#0F4C4C] hover:bg-teal-50 text-xs font-bold cursor-pointer transition whitespace-nowrap">Download</button>
-              <button type="button" data-print-receipt="${esc(b.id)}" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold cursor-pointer transition whitespace-nowrap">Print / PDF</button>
-              <button type="button" data-close-overlay="receipt" class="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold cursor-pointer transition whitespace-nowrap">Close</button>
+              <button type="button" data-close-overlay="receipt" aria-label="Close receipt" title="Close" class="group h-9 w-9 rounded-full inline-flex items-center justify-center bg-gradient-to-br from-white/20 to-teal-300/10 hover:from-teal-400/35 hover:to-emerald-300/20 border border-white/25 hover:border-teal-200/60 text-teal-50 hover:text-white shadow-[0_2px_10px_rgba(0,0,0,0.28)] hover:shadow-[0_0_16px_rgba(45,212,191,0.35)] backdrop-blur-sm transition-all duration-200 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-300/70 cursor-pointer shrink-0">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 transition-transform duration-200 group-hover:rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+              </button>
             </div>
           </div>
 
@@ -1742,10 +1753,6 @@ export function renderOverlays() {
                       <span>${esc(billMonthYear.toUpperCase())}</span>
                     </span>
                     <p class="mt-1 text-xs font-medium text-teal-100/95 tabular-nums">Issued Date: ${esc(rs.issuedDate)}</p>
-                  </div>
-                  <div class="sm:mt-1.5 text-right">
-                    <p class="text-[11px] font-medium text-teal-200/85">Unit:</p>
-                    <p class="text-xs sm:text-sm font-bold text-white leading-snug">${esc(rs.unitLabel)}</p>
                   </div>
                 </div>
               </div>
@@ -1842,9 +1849,24 @@ export function renderOverlays() {
                                 <p class="text-[11px] kh-receipt-muted leading-snug mt-0.5 tabular-nums">${esc(row.sub)}</p>
                               </div>
                             </div>
-                            <span class="font-display text-sm font-extrabold tabular-nums shrink-0 ${row.amountClass}">
-                              ${esc(row.amount)}
-                            </span>
+                            ${
+                              row.amountSub
+                                ? `
+                                  <div class="text-right shrink-0">
+                                    <span class="font-display text-sm font-extrabold tabular-nums block ${row.amountClass}">
+                                      ${esc(row.amount)}
+                                    </span>
+                                    <p class="text-[11px] kh-receipt-muted leading-snug mt-0.5 tabular-nums whitespace-nowrap">
+                                      ${esc(row.amountSub)}
+                                    </p>
+                                  </div>
+                                `
+                                : `
+                                  <span class="font-display text-sm font-extrabold tabular-nums shrink-0 ${row.amountClass}">
+                                    ${esc(row.amount)}
+                                  </span>
+                                `
+                            }
                           </div>
                         `
                       )
@@ -1898,6 +1920,16 @@ export function renderOverlays() {
                     </div>
                   </div>
                 </div>
+              </div>
+
+              <!-- 5. Payment Note & Disclaimer -->
+              <div class="kh-receipt-summary-bar rounded-xl px-4 py-2.5 text-[11px] leading-relaxed space-y-1">
+                <p class="kh-receipt-muted">
+                  <strong class="font-bold kh-receipt-ink">Note:</strong> Payment is required on time to avoid any late fee.
+                </p>
+                <p class="kh-receipt-muted">
+                  <strong class="font-bold kh-receipt-ink">Disclaimer:</strong> This receipt is for personal use only and is not valid for government or official purposes.
+                </p>
               </div>
             </div>
           </div>

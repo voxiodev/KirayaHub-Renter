@@ -4,6 +4,8 @@ import {
   formatDialHref,
   formatWhatsAppUrl,
   getOfficeInitials,
+  hasUploadedContactFields,
+  resolveBackendContactSetting,
   resolveContactModalData,
 } from "./contact-helpers.js";
 
@@ -34,7 +36,7 @@ test("resolves all 5 contact fields from Apps Script contact record including se
   assert.equal(res.officeAddress, "Plot 14, Sector 18, Noida, UP 201301");
 });
 
-test("prefers explicit whatsapp field over secondaryPhone and falls back to primary phone when both are blank", () => {
+test("prefers explicit whatsapp field over secondaryPhone and leaves WhatsApp empty when not uploaded", () => {
   const explicit = resolveContactModalData({
     name: "Green View Management",
     phone: "9988776655",
@@ -45,34 +47,55 @@ test("prefers explicit whatsapp field over secondaryPhone and falls back to prim
   assert.equal(explicit.whatsappHref, "https://wa.me/919000011111");
   assert.equal(explicit.whatsappIsFallback, false);
 
-  const fallback = resolveContactModalData({
+  const phoneOnly = resolveContactModalData({
     name: "Green View Management",
     phone: "9988776655",
   });
-  assert.equal(fallback.whatsappNo, "9988776655");
-  assert.equal(fallback.whatsappHref, "https://wa.me/919988776655");
-  assert.equal(fallback.whatsappIsFallback, true);
+  assert.equal(phoneOnly.primaryPhone, "9988776655");
+  assert.equal(phoneOnly.whatsappNo, "");
+  assert.equal(phoneOnly.whatsappHref, "");
+  assert.equal(phoneOnly.whatsappIsFallback, false);
 });
 
-test("falls back cleanly to property fields and reports hasAnyData=false when unpublished", () => {
-  const fromProp = resolveContactModalData(null, {
+test("does not fabricate contact details from property fields when contact settings are not uploaded", () => {
+  const withPropertyOnly = resolveContactModalData(null, {
     name: "Maple Heights",
     upiDisplayName: "Maple Heights Office",
     ownerPhone: "9876500001",
     address: "42 MG Road, Bengaluru",
   });
-  assert.equal(fromProp.hasAnyData, true);
-  assert.equal(fromProp.officeName, "Maple Heights Office");
-  assert.equal(fromProp.primaryPhone, "9876500001");
-  assert.equal(fromProp.officeAddress, "42 MG Road, Bengaluru");
-  assert.equal(fromProp.supportEmail, "");
-  assert.equal(fromProp.supportEmailHref, "");
+  assert.equal(withPropertyOnly.hasAnyData, false);
+  assert.equal(withPropertyOnly.officeName, "");
+  assert.equal(withPropertyOnly.scopeLabel, "");
+  assert.equal(withPropertyOnly.primaryPhone, "");
+  assert.equal(withPropertyOnly.whatsappNo, "");
+  assert.equal(withPropertyOnly.officeAddress, "");
+  assert.equal(withPropertyOnly.supportEmail, "");
 
-  const empty = resolveContactModalData(null, null);
+  const empty = resolveContactModalData({}, null);
   assert.equal(empty.hasAnyData, false);
-  assert.equal(empty.officeName, "");
-  assert.equal(empty.primaryPhoneHref, "");
-  assert.equal(empty.whatsappHref, "");
+});
+
+test("resolveBackendContactSetting ignores blank rows and matches property or global uploaded records", () => {
+  assert.equal(hasUploadedContactFields({ scopeKey: "all", scopeLabel: "Maple", name: "", phone: "" }), false);
+  assert.equal(
+    resolveBackendContactSetting({ data: [{ scopeKey: "all", scopeLabel: "Maple", name: "", phone: "", address: "" }] }, "P1"),
+    null
+  );
+  assert.equal(resolveBackendContactSetting({ data: [] }, "P1"), null);
+
+  const matched = resolveBackendContactSetting(
+    {
+      data: [
+        { scopeKey: "all", name: "Global Office", phone: "9000000001" },
+        { scopeKey: "prop:P1", officeName: "Block A Desk", primaryPhone: "9876543210", officeAddress: "Tower A" },
+      ],
+    },
+    "P1"
+  );
+  assert.equal(matched?.officeName, "Block A Desk");
+  assert.equal(matched?.primaryPhone, "9876543210");
+  assert.equal(matched?.officeAddress, "Tower A");
 });
 
 test("format helpers normalize Indian 10-digit numbers, international numbers, and initials safely", () => {
