@@ -940,13 +940,7 @@ export function renderActiveTab() {
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
                 <span>Back to Profile</span>
               </button>
-              <span class="text-slate-300 select-none">|</span>
-              <span class="text-xs sm:text-[13px] font-bold text-slate-900 truncate">${esc(ro.breadcrumbTitle)}</span>
             </div>
-            <span class="kh-ro-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold tracking-[0.05em] uppercase shrink-0">
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <span>READ-ONLY VIEW</span>
-            </span>
           </div>
 
           <!-- Section 1: 1. RENTER PROFILE & KYC DOCUMENTS -->
@@ -966,8 +960,6 @@ export function renderActiveTab() {
                 <p><span class="text-slate-500">Payment Mode:</span> <strong class="font-semibold text-slate-900">${esc(ro.kyc.paymentMode)}</strong></p>
                 <p><span class="text-slate-500">Family Members:</span> <strong class="font-semibold text-slate-900">${esc(ro.kyc.familyMembers)}</strong></p>
                 <p class="pt-0.5">
-                  <span class="text-slate-500">Status:</span> <strong class="font-semibold ${ro.kyc.isActive ? "text-emerald-700" : "text-slate-900"}">${esc(ro.kyc.statusLabel)}</strong>
-                  <span class="mx-1.5 text-slate-300">|</span>
                   <span class="text-slate-500">Join Date:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.kyc.joinDate)}</strong>
                 </p>
               </div>
@@ -1030,7 +1022,6 @@ export function renderActiveTab() {
             </div>
             <div class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12.5px] leading-snug text-slate-700">
               <p><span class="text-slate-500">Rent Amount:</span> <strong class="font-mono font-semibold text-slate-900 tabular-nums">${esc(ro.rent.rentAmountFormatted)}</strong></p>
-              <p><span class="text-slate-500">Flat:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.flatName)}</strong></p>
               <p><span class="text-slate-500">PNG Number:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.pngNumber)}</strong></p>
               <p><span class="text-slate-500">PNG Meter:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.pngMeter)}</strong></p>
               <p><span class="text-slate-500">PNG Fixed Rate:</span> <strong class="font-mono font-semibold text-slate-900 tabular-nums">${esc(ro.rent.pngFixedRateFormatted)}</strong></p>
@@ -1040,7 +1031,6 @@ export function renderActiveTab() {
               <p><span class="text-slate-500">Electricity Meter:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.electricityMeter)}</strong></p>
               <p><span class="text-slate-500">Elec. Fixed Rate:</span> <strong class="font-mono font-semibold text-slate-900 tabular-nums">${esc(ro.rent.elecFixedRateFormatted)}</strong></p>
               <p class="col-span-2 pt-0.5"><span class="text-slate-500">Address:</span> <strong class="font-semibold text-slate-900">${esc(ro.rent.address)}</strong></p>
-              <p class="col-span-2"><span class="text-slate-500">Owner Phone:</span> <strong class="font-mono font-semibold text-slate-900">${esc(ro.rent.ownerPhone)}</strong></p>
             </div>
           </section>
 
@@ -1682,14 +1672,6 @@ export function renderOverlays() {
         amountClass: rs.carryForward > 0 ? "text-[#e14d5c]" : "kh-receipt-ink",
         bg: "#ee4e64",
         icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4.5 w-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
-      },
-      {
-        title: "Total",
-        sub: rs.carryForward !== 0 ? "Current charges + carry-forward" : "Total billed for this period",
-        amount: formatINR(rs.grandTotal),
-        amountClass: "kh-receipt-ink",
-        bg: "#0f4c4c",
-        icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4.5 w-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>`,
       },
     ];
 
