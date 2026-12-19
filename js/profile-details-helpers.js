@@ -212,25 +212,58 @@ export function buildReadOnlyRecordModel({
   property = {},
   renterDocs = {},
   contactInfo = {},
+  latestBill = null,
 } = {}) {
   const s = session || {};
   const f = flat || {};
   const p = property || {};
   const d = renterDocs || {};
   const c = contactInfo || {};
+  const b = latestBill || {};
 
-  const propertyName = firstNonEmpty(f.propertyName, p.name, c.scopeLabel, "Property");
-  const flatName = firstNonEmpty(f.flatNumber, f.flatName, f.flatLabel, f.unitName, f.name, s.flatName, "—");
-  const renterName = firstNonEmpty(f.renterName, s.name, "Renter");
-  const uniqueId = firstNonEmpty(s.uniqueId, f.uniqueId, f.renterId, "—");
+  const propertyName = firstNonEmpty(f.propertyName, p.name, b.propertyName, c.scopeLabel, "Property");
+  const flatName = firstNonEmpty(f.flatNumber, f.flatName, f.flatLabel, f.unitName, f.name, b.flatName, s.flatName, "—");
+  const renterName = firstNonEmpty(f.renterName, b.renterName, s.name, "Renter");
+  const uniqueId = firstNonEmpty(s.uniqueId, f.uniqueId, f.renterId, b.uniqueId, b.renterId, "—");
 
-  const aadhaarNo = firstNonEmpty(f.aadhaarNumber, f.aadhaarNo, f.aadhaar, s.aadhaar, "Not recorded");
-  const mobile = firstNonEmpty(f.phone, f.renterPhone, f.mobile, s.phone, s.mobile, "N.A");
-  const altMobile = firstNonEmpty(f.altMobile, f.altPhone, f.alternatePhone, f.alternateMobile, "N.A");
+  const aadhaarNo = firstNonEmpty(
+    f.aadhaarNumber,
+    f.aadhaarNo,
+    f.aadhaar,
+    d.aadhaarNumber,
+    d.aadhaarNo,
+    d.aadhaar,
+    s.aadhaar,
+    "Not recorded"
+  );
+  const mobile = firstNonEmpty(
+    f.mobileNumber,
+    f.phone,
+    f.renterPhone,
+    f.mobile,
+    s.phone,
+    s.mobile,
+    "N.A"
+  );
+  const altMobile = firstNonEmpty(
+    f.altMobileNumber,
+    f.altMobile,
+    f.altPhone,
+    f.alternatePhone,
+    f.alternateMobile,
+    "N.A"
+  );
   const renterAddress = firstNonEmpty(f.renterAddress, f.permanentAddress, f.address, "N.A");
-  const paymentMode = firstNonEmpty(f.rentPaymentMode, f.paymentMode, "Rent in Arrears");
-  const familyMembers = firstDefinedNumber(f.totalFamilyMembers, f.familyMembers, 1);
-  const rawStatus = firstNonEmpty(f.renterStatus, s.status, "Active");
+  const paymentMode = firstNonEmpty(f.rentPaymentMode, f.paymentMode, b.paymentMode, "Rent in Arrears");
+  const numericFamilyFromArray =
+    Array.isArray(f.familyMembers) && f.familyMembers.length > 0 ? f.familyMembers.length : undefined;
+  const familyMembers = firstDefinedNumber(
+    f.totalFamilyMembers,
+    Array.isArray(f.familyMembers) ? undefined : f.familyMembers,
+    numericFamilyFromArray,
+    1
+  );
+  const rawStatus = firstNonEmpty(f.renterStatus, f.status, s.status, "Active");
   const statusLabel = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase();
   const joinDate = firstNonEmpty(f.joinDate, f.moveInDate, f.joinedDate, "—");
 
@@ -248,13 +281,13 @@ export function buildReadOnlyRecordModel({
       ? `Partial (${uploadedDocsCount}/3 Uploaded)`
       : `Not Uploaded (${uploadedDocsCount}/3 Uploaded)`;
 
-  const rentAmount = firstDefinedNumber(f.rentAmount, f.baseRent, 0);
+  const rentAmount = firstDefinedNumber(f.rentAmount, f.baseRent, b.baseRent, 0);
   const pngNumber = firstNonEmpty(f.pngNumber, f.pngNo, f.pngConsumerNumber, "0");
   const pngMeter = firstNonEmpty(f.pngMeterNumber, f.pngMeter, f.pngMeterNo, "0");
-  const pngFixedRate = firstDefinedNumber(f.pngFixedRate, f.pngRate, 0);
+  const pngFixedRate = firstDefinedNumber(f.pngFixedRate, f.pngRate, b.pngFixedRate, 0);
   const waterNumber = firstNonEmpty(f.waterNumber, f.waterNo, f.waterConsumerNumber, "0");
   const waterMeter = firstNonEmpty(f.waterMeterNumber, f.waterMeter, f.waterMeterNo, "0");
-  const waterFixedRate = firstDefinedNumber(f.waterFixedRate, f.waterRate, 0);
+  const waterFixedRate = firstDefinedNumber(f.waterFixedRate, f.waterRate, b.waterFixedRate, 0);
   const electricityMeter = firstNonEmpty(
     f.electricityMeterNumber,
     f.electricityMeter,
@@ -262,9 +295,15 @@ export function buildReadOnlyRecordModel({
     f.electricMeter,
     "0"
   );
-  const elecFixedRate = firstDefinedNumber(f.electricityFixedRate, f.elecFixedRate, f.electricityRate, 0);
+  const elecFixedRate = firstDefinedNumber(
+    f.electricityFixedRate,
+    f.elecFixedRate,
+    f.electricityRate,
+    b.electricityFixedRate,
+    0
+  );
   const propertyAddress = firstNonEmpty(p.address, c.address, f.propertyAddress, f.address, "N.A");
-  const ownerPhone = firstNonEmpty(p.ownerPhone, c.phone, f.ownerPhone, "N.A");
+  const ownerPhone = firstNonEmpty(p.ownerPhone, c.phone, f.ownerPhone, b.ownerPhone, "N.A");
 
   const bhk = f.bhk && typeof f.bhk === "object" ? f.bhk : {};
   const rooms = firstDefinedNumber(bhk.rooms, f.rooms, 0);
@@ -277,14 +316,66 @@ export function buildReadOnlyRecordModel({
       ? `${bhkType} (${rooms} ${rooms === 1 ? "Room" : "Rooms"}, ${kitchen} Kitchen, ${bathroom} Bathroom, ${hall} Hall)`
       : "Flat specification not recorded";
 
+  const chk = f.checklist && typeof f.checklist === "object" ? f.checklist : {};
   const inv = f.inventory && typeof f.inventory === "object" ? f.inventory : {};
-  const flatLocation = firstNonEmpty(f.flatLocation, f.floor, inv.flatLocation, inv.floor, "Not specified");
-  const ceilingFans = firstDefinedNumber(inv.ceilingFans, inv.fans, f.ceilingFans, 0);
-  const ledBulbs = firstDefinedNumber(inv.ledBulbs, inv.bulbs, f.ledBulbs, 0);
-  const geyserExhaust = firstDefinedNumber(inv.geyserExhaust, inv.geyser, f.geyserExhaust, 0);
-  const doorKeys = firstDefinedNumber(inv.doorKeys, inv.keys, f.doorKeys, 0);
-  const subMeterSeal = firstNonEmpty(inv.subMeterSeal, f.subMeterSeal, "Not Applicable");
-  const wallPaintTaps = firstNonEmpty(inv.wallPaintTaps, inv.wallPaint, f.wallPaintTaps, "Fresh / Good Condition");
+  const flatLocation = firstNonEmpty(
+    bhk.flatLocation,
+    f.flatLocation,
+    f.floor,
+    chk.flatLocation,
+    chk.floor,
+    inv.flatLocation,
+    inv.floor,
+    "Not specified"
+  );
+  const ceilingFans = firstDefinedNumber(chk.ceilingFans, inv.ceilingFans, inv.fans, f.ceilingFans, 0);
+  const ledBulbs = firstDefinedNumber(
+    chk.ledBulbsTubes,
+    chk.ledBulbs,
+    inv.ledBulbsTubes,
+    inv.ledBulbs,
+    inv.bulbs,
+    f.ledBulbsTubes,
+    f.ledBulbs,
+    0
+  );
+  const geyserExhaust = firstDefinedNumber(
+    chk.geyserExhaust,
+    inv.geyserExhaust,
+    inv.geyser,
+    f.geyserExhaust,
+    0
+  );
+  const doorKeys = firstDefinedNumber(
+    chk.doorKeysHanded,
+    chk.doorKeys,
+    inv.doorKeysHanded,
+    inv.doorKeys,
+    inv.keys,
+    f.doorKeysHanded,
+    f.doorKeys,
+    0
+  );
+  const subMeterSeal = firstNonEmpty(
+    chk.subMeterSealStatus,
+    chk.subMeterSeal,
+    inv.subMeterSealStatus,
+    inv.subMeterSeal,
+    f.subMeterSealStatus,
+    f.subMeterSeal,
+    "Not Applicable"
+  );
+  const wallPaintTaps = firstNonEmpty(
+    chk.wallPaintAndTaps,
+    chk.wallPaintTaps,
+    inv.wallPaintAndTaps,
+    inv.wallPaintTaps,
+    inv.wallPaint,
+    f.wallPaintAndTaps,
+    f.wallPaintTaps,
+    "Fresh / Good Condition"
+  );
+  const remarks = firstNonEmpty(chk.remarks, inv.remarks, f.remarks, "");
 
   return {
     breadcrumbTitle: `${propertyName} – ${flatName} / ${renterName}`,
@@ -334,7 +425,42 @@ export function buildReadOnlyRecordModel({
       doorKeys,
       subMeterSeal,
       wallPaintTaps,
+      remarks,
     },
   };
 }
+
+export function resolvePortalHeaderCopy({
+  activeTab = "dashboard",
+  currentLabel = "Home",
+  renterName = "Renter",
+  propName = "KirayaHub",
+  flatName = "",
+} = {}) {
+  const cleanTab = String(activeTab || "dashboard").trim().toLowerCase();
+  const isHome = cleanTab === "dashboard";
+  const cleanName = String(renterName || "Renter").trim() || "Renter";
+  const cleanLabel = String(currentLabel || "Home").trim() || "Home";
+  const scopeParts = [propName, flatName]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean);
+  const scopeSuffix = scopeParts.join(" · ");
+
+  if (isHome) {
+    return {
+      isHome: true,
+      primaryTitle: `Welcome back, ${cleanName}`,
+      primarySuffix: "",
+      secondaryLabel: cleanLabel,
+    };
+  }
+
+  return {
+    isHome: false,
+    primaryTitle: cleanLabel,
+    primarySuffix: "",
+    secondaryLabel: "",
+  };
+}
+
 

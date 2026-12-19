@@ -217,7 +217,8 @@ export function renderPaymentHistoryTab(session) {
                       <table class="w-full text-left border-collapse">
                         <thead>
                           <tr class="border-b border-slate-100 bg-[#FAFBFD] text-xs font-semibold text-slate-500">
-                            <th class="py-3 pl-6 pr-3">Billing Period</th>
+                            <th class="py-3 pl-6 pr-3 whitespace-nowrap">Receipt Month &amp; Year</th>
+                            <th class="py-3 px-3">Billing Period</th>
                             <th class="py-3 px-3">Reference</th>
                             <th class="py-3 px-3">Mode</th>
                             <th class="py-3 px-3 text-right">Amount</th>
@@ -230,10 +231,13 @@ export function renderPaymentHistoryTab(session) {
                             .map(
                               (item) => `
                             <tr class="hover:bg-slate-50/80 transition">
-                              <td class="py-3.5 pl-6 pr-3 align-top">
-                                <p class="font-display font-bold text-slate-900">${esc(item.billingMonth)}</p>
+                              <td class="py-3.5 pl-6 pr-3 align-top whitespace-nowrap">
+                                <p class="font-display font-bold text-slate-900 tabular-nums">${esc(item.receiptMonthYear || item.billingMonth)}</p>
+                              </td>
+                              <td class="py-3.5 px-3 align-top">
+                                <p class="font-display font-bold text-slate-900 tabular-nums">${esc(item.displayDate || item.billingMonth)}</p>
                                 <p class="text-xs text-slate-500 mt-0.5 tabular-nums">
-                                  ${item.kind === "utr" ? "UTR Payment" : "Rent Statement"} &middot; ${esc(item.dateLabel)}
+                                  ${item.kind === "utr" ? "UTR Payment" : "Rent Statement"} &middot; ${esc(item.billingMonth)}
                                 </p>
                                 ${item.rejectionReason ? `<p class="mt-1 text-xs text-red-700">Note: ${esc(item.rejectionReason)}</p>` : ""}
                               </td>

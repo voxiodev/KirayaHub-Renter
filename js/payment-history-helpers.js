@@ -41,6 +41,166 @@ export function normalizeTransactionStatus(rawStatus, closingBalance = null, pai
   return "Due";
 }
 
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const FULL_MONTH_MAP = {
+  january: 0, jan: 0,
+  february: 1, feb: 1,
+  march: 2, mar: 2,
+  april: 3, apr: 3,
+  may: 4,
+  june: 5, jun: 5,
+  july: 6, jul: 6,
+  august: 7, aug: 7,
+  september: 8, sep: 8, sept: 8,
+  october: 9, oct: 9,
+  november: 10, nov: 10,
+  december: 11, dec: 11,
+};
+
+function formatPartsDDMMMYYYY(day, monthIdx, year) {
+  const d = Number(day);
+  const m = Number(monthIdx);
+  const y = Number(year);
+  if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y)) return "";
+  if (d < 1 || d > 31 || m < 0 || m > 11 || y < 1900 || y > 2999) return "";
+  return `${String(d).padStart(2, "0")} ${SHORT_MONTHS[m]} ${y}`;
+}
+
+export function formatDateDDMMMYYYY(raw) {
+  if (raw === null || raw === undefined || raw === "") return "";
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    const dt = new Date(raw);
+    if (!Number.isNaN(dt.getTime())) {
+      const iso = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(dt);
+      const parts = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (parts) return formatPartsDDMMMYYYY(parts[3], Number(parts[2]) - 1, parts[1]);
+    }
+    return "";
+  }
+
+  const str = String(raw).trim();
+  if (!str || str === "—") return "";
+  if (/^\d{10,13}$/.test(str)) {
+    const ms = str.length === 10 ? Number(str) * 1000 : Number(str);
+    return formatDateDDMMMYYYY(ms);
+  }
+
+  const dmy = str.match(/^(\d{1,2})[-/\s](\d{1,2})[-/\s](\d{4})$/);
+  if (dmy) {
+    return formatPartsDDMMMYYYY(dmy[1], Number(dmy[2]) - 1, dmy[3]);
+  }
+
+  const ymdOnly = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (ymdOnly) {
+    return formatPartsDDMMMYYYY(ymdOnly[3], Number(ymdOnly[2]) - 1, ymdOnly[1]);
+  }
+
+  const ymdTime = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})[T\s].*$/);
+  if (ymdTime) {
+    const parsed = Date.parse(str);
+    if (Number.isFinite(parsed)) return formatDateDDMMMYYYY(parsed);
+    return formatPartsDDMMMYYYY(ymdTime[3], Number(ymdTime[2]) - 1, ymdTime[1]);
+  }
+
+  const dMmmY = str.match(/^(\d{1,2})[\s-]+([A-Za-z]+)[\s,-]+(\d{4})$/);
+  if (dMmmY) {
+    const mIdx = FULL_MONTH_MAP[dMmmY[2].toLowerCase()];
+    if (mIdx !== undefined) return formatPartsDDMMMYYYY(dMmmY[1], mIdx, dMmmY[3]);
+  }
+
+  const mmmDY = str.match(/^([A-Za-z]+)\s+(\d{1,2}),?\s+(\d{4})$/);
+  if (mmmDY) {
+    const mIdx = FULL_MONTH_MAP[mmmDY[1].toLowerCase()];
+    if (mIdx !== undefined) return formatPartsDDMMMYYYY(mmmDY[2], mIdx, mmmDY[3]);
+  }
+
+  const ym = str.match(/^(\d{4})[-/](\d{1,2})$/);
+  if (ym) {
+    return formatPartsDDMMMYYYY(1, Number(ym[2]) - 1, ym[1]);
+  }
+
+  const monthYear = str.match(/^([A-Za-z]+)[\s-]+(\d{4})$/);
+  if (monthYear) {
+    const mIdx = FULL_MONTH_MAP[monthYear[1].toLowerCase()];
+    if (mIdx !== undefined) return formatPartsDDMMMYYYY(1, mIdx, monthYear[2]);
+  }
+
+  const parsed = Date.parse(str);
+  if (Number.isFinite(parsed)) return formatDateDDMMMYYYY(parsed);
+  return "";
+}
+
+const FULL_MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+export function formatMonthYear(raw) {
+  if (raw === null || raw === undefined || raw === "") return "";
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    const dt = new Date(raw);
+    if (!Number.isNaN(dt.getTime())) {
+      const iso = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+      }).format(dt);
+      const parts = iso.match(/^(\d{4})-(\d{2})$/);
+      if (parts) {
+        const mIdx = Number(parts[2]) - 1;
+        if (mIdx >= 0 && mIdx <= 11) return `${FULL_MONTHS[mIdx]} ${parts[1]}`;
+      }
+    }
+    return "";
+  }
+
+  const str = String(raw).trim();
+  if (!str || str === "—") return "";
+  if (/^\d{10,13}$/.test(str)) {
+    const ms = str.length === 10 ? Number(str) * 1000 : Number(str);
+    return formatMonthYear(ms);
+  }
+
+  const monthYear = str.match(/^([A-Za-z]+)[\s-]+(\d{4})$/);
+  if (monthYear) {
+    const mIdx = FULL_MONTH_MAP[monthYear[1].toLowerCase()];
+    if (mIdx !== undefined) return `${FULL_MONTHS[mIdx]} ${monthYear[2]}`;
+  }
+
+  const ym = str.match(/^(\d{4})[-/](\d{1,2})$/);
+  if (ym) {
+    const mIdx = Number(ym[2]) - 1;
+    if (mIdx >= 0 && mIdx <= 11) return `${FULL_MONTHS[mIdx]} ${ym[1]}`;
+  }
+
+  const dmy = str.match(/^(\d{1,2})[-/\s](\d{1,2})[-/\s](\d{4})$/);
+  if (dmy) {
+    const mIdx = Number(dmy[2]) - 1;
+    if (mIdx >= 0 && mIdx <= 11) return `${FULL_MONTHS[mIdx]} ${dmy[3]}`;
+  }
+
+  const ymdOnly = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (ymdOnly) {
+    const mIdx = Number(ymdOnly[2]) - 1;
+    if (mIdx >= 0 && mIdx <= 11) return `${FULL_MONTHS[mIdx]} ${ymdOnly[1]}`;
+  }
+
+  const dMmmY = str.match(/^(\d{1,2})[\s-]+([A-Za-z]+)[\s,-]+(\d{4})$/);
+  if (dMmmY) {
+    const mIdx = FULL_MONTH_MAP[dMmmY[2].toLowerCase()];
+    if (mIdx !== undefined) return `${FULL_MONTHS[mIdx]} ${dMmmY[3]}`;
+  }
+
+  const parsed = Date.parse(str);
+  if (Number.isFinite(parsed)) return formatMonthYear(parsed);
+  return "";
+}
+
 function parseSortableTime(item) {
   const candidates = [
     item?.paidAtMs,
@@ -92,12 +252,26 @@ export function buildPaymentHistoryLedger({
     const status = normalizeTransactionStatus(b.status, rs.closingBalance, rs.paidAmount);
     const dlInfo = dlMap.get(String(b.id)) || null;
     const monthLabel = String(b.billingMonth || b.monthLabel || rs.issuedDate || "Monthly Rent").trim();
+    const rawBillDate =
+      b.issuedDate ??
+      b.billingDate ??
+      b.createdAt ??
+      b.createdAtMs ??
+      b.dueDate ??
+      rs.issuedDate ??
+      b.billingMonth;
+    const displayDate =
+      formatDateDDMMMYYYY(rawBillDate) || formatDateDDMMMYYYY(rs.issuedDate) || monthLabel;
+    const receiptMonthYear =
+      formatMonthYear(b.billingMonth || b.monthLabel || rawBillDate) || monthLabel;
 
     entries.push({
       id: `bill_${b.id}`,
       kind: "statement",
       receiptId: String(b.id),
       billingMonth: monthLabel,
+      receiptMonthYear,
+      displayDate,
       dateLabel: rs.issuedDate,
       sortMs: parseSortableTime(b),
       billedAmount: rs.grandTotal,
@@ -122,12 +296,26 @@ export function buildPaymentHistoryLedger({
     const linkedReceiptId = String(u.receiptId || "").trim();
     const hasLinkedBill = linkedReceiptId && billById.has(linkedReceiptId);
     const dlInfo = linkedReceiptId ? dlMap.get(linkedReceiptId) || null : null;
+    const rawUtrDate =
+      u.paymentDate ??
+      u.date ??
+      u.paidAtMs ??
+      u.paymentDateMs ??
+      u.createdAtMs ??
+      u.createdAt ??
+      u.billingMonth;
+    const utrBillingMonth = String(u.billingMonth || "Rent Payment").trim();
+    const displayDate = formatDateDDMMMYYYY(rawUtrDate) || utrBillingMonth;
+    const receiptMonthYear =
+      formatMonthYear(u.billingMonth || rawUtrDate) || utrBillingMonth;
 
     entries.push({
       id: `utr_${u.id || u.utrNumber || Date.now()}`,
       kind: "utr",
       receiptId: hasLinkedBill ? linkedReceiptId : "",
-      billingMonth: String(u.billingMonth || "Rent Payment").trim(),
+      billingMonth: utrBillingMonth,
+      receiptMonthYear,
+      displayDate,
       dateLabel: String(u.paymentDate || u.date || "—").trim(),
       sortMs: parseSortableTime(u),
       billedAmount: toNum(u.amount, 0),

@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  formatDateDDMMMYYYY,
+  formatMonthYear,
   buildPaymentHistoryLedger,
   computePaymentHistoryStats,
   filterPaymentHistory,
@@ -155,4 +157,39 @@ test("CSV export and standalone downloadable HTML receipt escape content safely"
   assert.ok(html.includes("KIRAYAHUB RENT RECEIPT"));
   assert.ok(!html.includes("<script>alert"));
   assert.ok(html.includes("&lt;script&gt;alert"));
+});
+
+test("formatDateDDMMMYYYY and buildPaymentHistoryLedger format dates as dd mmm yyyy", () => {
+  assert.equal(formatDateDDMMMYYYY("01-12-2026"), "01 Dec 2026");
+  assert.equal(formatDateDDMMMYYYY("2026-12-05"), "05 Dec 2026");
+  assert.equal(formatDateDDMMMYYYY("2026-09-09"), "09 Sep 2026");
+  assert.equal(formatDateDDMMMYYYY("December 2026"), "01 Dec 2026");
+  assert.equal(formatDateDDMMMYYYY(1796083200000), "01 Dec 2026");
+  assert.equal(formatDateDDMMMYYYY(""), "");
+
+  const ledger = buildPaymentHistoryLedger({ bills: sampleBills, myUtrs: sampleUtrs });
+  const decBill = ledger.find((e) => e.id === "bill_BILL-2026-12");
+  const decUtr = ledger.find((e) => e.id === "utr_UTR_1");
+  const novBill = ledger.find((e) => e.id === "bill_BILL-2026-11");
+  assert.equal(decBill.displayDate, "01 Dec 2026");
+  assert.equal(decUtr.displayDate, "05 Dec 2026");
+  assert.equal(novBill.displayDate, "01 Nov 2026");
+});
+
+test("formatMonthYear and buildPaymentHistoryLedger expose receiptMonthYear", () => {
+  assert.equal(formatMonthYear("December 2026"), "December 2026");
+  assert.equal(formatMonthYear("Dec 2026"), "December 2026");
+  assert.equal(formatMonthYear("2026-12"), "December 2026");
+  assert.equal(formatMonthYear("01-12-2026"), "December 2026");
+  assert.equal(formatMonthYear("2026-11-05"), "November 2026");
+  assert.equal(formatMonthYear(1796083200000), "December 2026");
+  assert.equal(formatMonthYear(""), "");
+
+  const ledger = buildPaymentHistoryLedger({ bills: sampleBills, myUtrs: sampleUtrs });
+  const decBill = ledger.find((e) => e.id === "bill_BILL-2026-12");
+  const decUtr = ledger.find((e) => e.id === "utr_UTR_1");
+  const novBill = ledger.find((e) => e.id === "bill_BILL-2026-11");
+  assert.equal(decBill.receiptMonthYear, "December 2026");
+  assert.equal(decUtr.receiptMonthYear, "December 2026");
+  assert.equal(novBill.receiptMonthYear, "November 2026");
 });

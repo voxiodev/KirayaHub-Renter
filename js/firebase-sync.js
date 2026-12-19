@@ -110,27 +110,32 @@ export async function refreshAppsScriptData(options = {}) {
     const allFlats = Array.isArray(ws.flats) ? ws.flats : [];
     const allBills = Array.isArray(ws.bills) ? ws.bills : [];
     const allProps = Array.isArray(ws.properties) ? ws.properties : [];
+    const allHistory = Array.isArray(ws.renterHistory) ? ws.renterHistory : [];
 
     // STRICT UNIQUE ID ISOLATION
     const myFlats = allFlats.filter(
       (f) => matchUid(f.uniqueId, uid) || matchUid(f.renterId, uid)
     );
+    const myHistory = allHistory.filter(
+      (h) => matchUid(h.uniqueId, uid) || matchUid(h.renterId, uid)
+    );
     const activeFlat =
-      myFlats.find((f) => String(f.renterStatus || "Active").toLowerCase() !== "left") ||
+      myFlats.find((f) => String(f.renterStatus || f.status || "Active").toLowerCase() !== "left") ||
       myFlats[0] ||
+      myHistory[myHistory.length - 1] ||
       null;
     const myBills = sortBillsReverse(
       allBills.filter((b) => matchUid(b.uniqueId, uid) || matchUid(b.renterId, uid))
     );
 
-    const propId = activeFlat?.propertyId || myBills[0]?.propertyId || "";
+    const propId = String(activeFlat?.propertyId || myBills[0]?.propertyId || "").trim();
     const prop =
-      allProps.find((p) => p.id === propId) ||
+      (propId && allProps.find((p) => String(p.id || "").trim() === propId)) ||
       allProps.find(
         (p) =>
-          myBills[0]?.propertyName &&
+          (activeFlat?.propertyName || myBills[0]?.propertyName) &&
           String(p.name || "").trim().toLowerCase() ===
-            String(myBills[0].propertyName).trim().toLowerCase()
+            String(activeFlat?.propertyName || myBills[0]?.propertyName || "").trim().toLowerCase()
       ) ||
       null;
 
@@ -303,7 +308,8 @@ export function startSessionListeners(session) {
       (snap) => {
         state.renterDocs = snap.empty ? null : snap.docs[0].data();
         syncHandlers.onRender();
-      }
+      },
+      () => {}
     )
   );
 

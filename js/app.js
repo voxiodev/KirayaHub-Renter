@@ -1399,6 +1399,13 @@ export function bindEvents() {
         remainingToday: 5,
       };
       render({ historyMode: nextAction ? "push" : "pop-if-back" });
+      if (
+        (nextAction === "record-kyc" || nextAction === "record-rent" || nextAction === "record-flat") &&
+        !state.flat &&
+        !state.loadingWorkspace
+      ) {
+        refreshAppsScriptData();
+      }
       if (nextAction === "record-rent" || nextAction === "record-flat") {
         const targetId = nextAction === "record-rent" ? "kh-ro-rent" : "kh-ro-flat";
         requestAnimationFrame(() => {

@@ -41,6 +41,7 @@ import {
   enforceMobilePrefix91,
   isReadOnlyProfileAction,
   resolveRenterPhotoUrl,
+  resolvePortalHeaderCopy,
 } from "./profile-details-helpers.js";
 
 /* ======================================================================
@@ -913,15 +914,21 @@ export function renderActiveTab() {
         property: state.property,
         renterDocs: state.renterDocs,
         contactInfo: state.contactInfo,
+        latestBill: state.bills[0] || null,
       });
       const renterPhotoUrl = normalizeDriveUrl(ro.kyc.renterPhotoUrl);
+      const renterPhotoFallbacks = renterPhotoUrl
+        ? getDriveImageFallbackUrls(ro.kyc.renterPhotoUrl)
+        : [];
       const aadhaarFrontUrl = normalizeDriveUrl(ro.kyc.aadhaarFrontUrl);
       const aadhaarBackUrl = normalizeDriveUrl(ro.kyc.aadhaarBackUrl);
       const photoFallbackSvg = `<svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-3.5 3.6-6 8-6s8 2.5 8 6"/></svg>`;
       const docThumbs = [
-        { title: "Aadhaar Front", url: aadhaarFrontUrl },
-        { title: "Aadhaar Back", url: aadhaarBackUrl },
-      ].filter((d) => Boolean(d.url));
+        { title: "Aadhaar Front", raw: ro.kyc.aadhaarFrontUrl, url: aadhaarFrontUrl },
+        { title: "Aadhaar Back", raw: ro.kyc.aadhaarBackUrl, url: aadhaarBackUrl },
+      ]
+        .filter((d) => Boolean(d.url))
+        .map((d) => ({ ...d, fallbacks: getDriveImageFallbackUrls(d.raw) }));
 
       return `
         <div class="kh-ro-shell space-y-3.5">
@@ -968,7 +975,7 @@ export function renderActiveTab() {
                 <div class="kh-ro-photo-frame">
                   ${
                     renterPhotoUrl
-                      ? `<button type="button" data-zoom-src="${esc(renterPhotoUrl)}" data-zoom-title="Renter Photo" class="h-full w-full block cursor-pointer"><img src="${esc(renterPhotoUrl)}" alt="Renter Photo" class="h-full w-full object-cover" /></button>`
+                      ? `<button type="button" data-zoom-src="${esc(renterPhotoUrl)}" data-zoom-fallbacks="${esc(JSON.stringify(renterPhotoFallbacks))}" data-zoom-title="Renter Photo" class="h-full w-full flex items-center justify-center cursor-pointer"><img src="${esc(renterPhotoUrl)}" alt="Renter Photo" referrerpolicy="no-referrer" decoding="async" data-chat-img="1" data-fallbacks="${esc(JSON.stringify(renterPhotoFallbacks))}" data-fallback-idx="0" class="h-full w-full object-cover block" /><span data-chat-img-fallback="1" class="hidden flex items-center justify-center h-full w-full">${photoFallbackSvg}</span></button>`
                       : photoFallbackSvg
                   }
                 </div>
@@ -996,13 +1003,14 @@ export function renderActiveTab() {
                 ${docThumbs
                   .map(
                     (c) => `
-                  <button type="button" data-zoom-src="${esc(c.url)}" data-zoom-title="${esc(c.title)}" class="rounded-lg border border-slate-200 overflow-hidden bg-slate-50 text-left cursor-pointer hover:border-blue-400 transition">
+                  <button type="button" data-zoom-src="${esc(c.url)}" data-zoom-fallbacks="${esc(JSON.stringify(c.fallbacks))}" data-zoom-title="${esc(c.title)}" class="rounded-lg border border-slate-200 overflow-hidden bg-slate-50 text-left cursor-pointer hover:border-blue-400 transition">
                     <div class="px-2.5 py-1.5 bg-white border-b border-slate-100 flex items-center justify-between text-[11px] font-semibold text-slate-800">
                       <span>${esc(c.title)}</span>
                       <span class="text-emerald-700">✓ View</span>
                     </div>
-                    <div class="aspect-[16/10] w-full bg-slate-900">
-                      <img src="${esc(c.url)}" alt="${esc(c.title)}" class="h-full w-full object-cover" />
+                    <div class="aspect-[16/10] w-full bg-slate-900 flex items-center justify-center">
+                      <img src="${esc(c.url)}" alt="${esc(c.title)}" referrerpolicy="no-referrer" decoding="async" data-chat-img="1" data-fallbacks="${esc(JSON.stringify(c.fallbacks))}" data-fallback-idx="0" class="h-full w-full object-cover block" />
+                      <span data-chat-img-fallback="1" class="hidden px-2 text-center text-[11px] text-slate-300">Preview unavailable</span>
                     </div>
                   </button>
                 `
@@ -1060,6 +1068,7 @@ export function renderActiveTab() {
                 <p><span class="text-slate-500">Door Keys:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.doorKeys)}</strong></p>
                 <p class="col-span-2"><span class="text-slate-500">Sub-Meter Seal:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.subMeterSeal)}</strong></p>
                 <p class="col-span-2"><span class="text-slate-500">Wall Paint &amp; Taps:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.wallPaintTaps)}</strong></p>
+                ${ro.flatInfo.remarks ? `<p class="col-span-2"><span class="text-slate-500">Remarks:</span> <strong class="font-semibold text-slate-900">${esc(ro.flatInfo.remarks)}</strong></p>` : ""}
               </div>
             </div>
           </section>
@@ -2331,6 +2340,13 @@ export function renderPortal() {
     "manage-profile": "My Profile & Account",
   };
   const currentLabel = tabLabels[state.activeTab] || "Home";
+  const desktopHeader = resolvePortalHeaderCopy({
+    activeTab: state.activeTab,
+    currentLabel,
+    renterName,
+    propName,
+    flatName,
+  });
 
   const sidebarNav = [
     { type: "tab", id: "dashboard", label: "Home", icon: `<svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>` },
@@ -2421,12 +2437,17 @@ export function renderPortal() {
             <div class="h-10 w-10 rounded-[14px] bg-gradient-to-br from-[#0b3a3a] to-[#14b8a6] text-white font-display font-bold text-xs flex items-center justify-center shrink-0 shadow-sm">${esc(initials)}</div>
             <div class="min-w-0">
               <p class="font-display text-[14.5px] font-bold text-slate-900 leading-tight truncate">
-                Welcome back, ${esc(renterName)} <span class="font-medium text-slate-500 text-[12.5px]">&middot; ${esc(propName)} &middot; ${esc(flatName)}</span>
+                ${esc(desktopHeader.primaryTitle)}
               </p>
+              ${
+                desktopHeader.isHome && desktopHeader.secondaryLabel
+                  ? `
               <p class="flex items-center gap-1.5 text-[11px] font-semibold text-teal-700/85 mt-0.5 truncate">
                 <span class="h-1.5 w-1.5 rounded-full bg-teal-500 shrink-0" aria-hidden="true"></span>
-                <span class="truncate">${esc(currentLabel)}</span>
-              </p>
+                <span class="truncate">${esc(desktopHeader.secondaryLabel)}</span>
+              </p>`
+                  : ""
+              }
             </div>
           </div>
 

@@ -12,6 +12,7 @@ import {
   isValidProfileAction,
   isReadOnlyProfileAction,
   resolveRenterPhotoUrl,
+  resolvePortalHeaderCopy,
   buildReadOnlyRecordModel,
 } from "./profile-details-helpers.js";
 
@@ -187,6 +188,59 @@ test("buildReadOnlyRecordModel handles sparse/missing fields cleanly", () => {
   assert.equal(model.flatInfo.wallPaintTaps, "Fresh / Good Condition");
 });
 
+test("buildReadOnlyRecordModel reads actual backend get_workspace flat/bhk/checklist schema", () => {
+  const model = buildReadOnlyRecordModel({
+    session: { uniqueId: "115", name: "Renter", status: "active" },
+    property: { id: "p1", name: "Patna", address: "West Ramkrishna Nagar", ownerPhone: "+91 7004211085" },
+    flat: {
+      id: "flat_1",
+      propertyId: "p1",
+      flatName: "G-01-BHK",
+      renterName: "Rimpu Shekh",
+      aadhaarNumber: "9532-9804-7399",
+      mobileNumber: "+91 6203803166",
+      altMobileNumber: "+91 9999988888",
+      address: "Village Address",
+      rentPaymentMode: "Rent in Arrears",
+      totalFamilyMembers: 2,
+      familyMembers: [],
+      renterStatus: "Active",
+      joinDate: "2024-08-25",
+      rentAmount: 3100,
+      pngNumber: "0",
+      pngMeterNumber: "0",
+      pngFixedRate: 0,
+      waterNumber: "0",
+      waterMeterNumber: "0",
+      waterFixedRate: 0,
+      electricityMeterNumber: "0",
+      electricityFixedRate: 8,
+      bhk: { flatLocation: "Ground Floor", rooms: 1, kitchen: 1, bathroom: 1, hall: 1 },
+      checklist: {
+        ceilingFans: 1,
+        ledBulbsTubes: 3,
+        geyserExhaust: 1,
+        doorKeysHanded: 2,
+        subMeterSealStatus: "Sealed #402",
+        wallPaintAndTaps: "Good Condition",
+        remarks: "Folding 1",
+      },
+    },
+  });
+
+  assert.equal(model.kyc.mobile, "+91 6203803166");
+  assert.equal(model.kyc.altMobile, "+91 9999988888");
+  assert.equal(model.kyc.familyMembers, 2);
+  assert.equal(model.flatInfo.flatLocation, "Ground Floor");
+  assert.equal(model.flatInfo.ceilingFans, 1);
+  assert.equal(model.flatInfo.ledBulbs, 3);
+  assert.equal(model.flatInfo.geyserExhaust, 1);
+  assert.equal(model.flatInfo.doorKeys, 2);
+  assert.equal(model.flatInfo.subMeterSeal, "Sealed #402");
+  assert.equal(model.flatInfo.wallPaintTaps, "Good Condition");
+  assert.equal(model.flatInfo.remarks, "Folding 1");
+});
+
 test("resolveRenterPhotoUrl prioritizes renterDocs over flat and session and falls back cleanly", () => {
   assert.equal(
     resolveRenterPhotoUrl({
@@ -218,4 +272,41 @@ test("resolveRenterPhotoUrl prioritizes renterDocs over flat and session and fal
   );
   assert.equal(resolveRenterPhotoUrl({}), "");
 });
+
+test("resolvePortalHeaderCopy shows Welcome back only on Home screen (dashboard)", () => {
+  const homeHeader = resolvePortalHeaderCopy({
+    activeTab: "dashboard",
+    currentLabel: "Home",
+    renterName: "Aarav Rathi",
+    propName: "KirayaHub",
+    flatName: "Room 115",
+  });
+  assert.equal(homeHeader.isHome, true);
+  assert.equal(homeHeader.primaryTitle, "Welcome back, Aarav Rathi");
+  assert.equal(homeHeader.primarySuffix, "");
+  assert.equal(homeHeader.secondaryLabel, "Home");
+
+  for (const tab of [
+    ["payment", "Pay Rent"],
+    ["payment-history", "Payment History"],
+    ["upload-photo", "Meter Photos"],
+    ["maintenance", "Maintenance"],
+    ["profile", "My Profile & Account"],
+    ["manage-profile", "My Profile & Account"],
+    ["receipt", "Receipts"],
+  ]) {
+    const subHeader = resolvePortalHeaderCopy({
+      activeTab: tab[0],
+      currentLabel: tab[1],
+      renterName: "Aarav Rathi",
+      propName: "KirayaHub",
+      flatName: "Room 115",
+    });
+    assert.equal(subHeader.isHome, false);
+    assert.equal(subHeader.primaryTitle, tab[1]);
+    assert.equal(subHeader.primaryTitle.includes("Welcome back"), false);
+    assert.equal(subHeader.secondaryLabel, "");
+  }
+});
+
 
