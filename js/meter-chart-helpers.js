@@ -42,86 +42,156 @@ const SHORT_MONTHS = [
 ];
 
 const toFiniteNumber = (val, fallback = 0) => {
-  const n = Number(val);
+  if (val === null || val === undefined || typeof val === "boolean") {
+    return fallback;
+  }
+  if (typeof val === "number") {
+    return Number.isFinite(val) ? val : fallback;
+  }
+  const cleaned = String(val)
+    .replace(/[₹,\s]/g, "")
+    .replace(/(?:INR|Rs\.?|units?|u)$/i, "")
+    .trim();
+  if (!cleaned) return fallback;
+  const n = Number(cleaned);
   return Number.isFinite(n) ? n : fallback;
 };
 
 const round2 = (n) => Math.round(toFiniteNumber(n, 0) * 100) / 100;
 
-export function parseBillMonthInfo(bill) {
-  const keyRaw = String(bill?.billingMonthKey || "").trim();
-  const keyMatch = keyRaw.match(/^(\d{4})-(\d{1,2})$/);
-  if (keyMatch) {
-    const year = Number(keyMatch[1]);
-    const month = Number(keyMatch[2]);
-    if (month >= 1 && month <= 12) {
-      return {
-        monthKey: `${year}-${String(month).padStart(2, "0")}`,
-        label: `${SHORT_MONTHS[month]} '${String(year).slice(-2)}`,
-        fullLabel: `${SHORT_MONTHS[month]} ${year}`,
-        sortScore: year * 100 + month,
-      };
+function formatMonthDescriptor(year, month) {
+  if (!Number.isFinite(year) || !Number.isFinite(month) || month < 1 || month > 12) {
+    return null;
+  }
+  if (year < 1970 || year > 2200) return null;
+  return {
+    monthKey: `${year}-${String(month).padStart(2, "0")}`,
+    label: `${SHORT_MONTHS[month]} '${String(year).slice(-2)}`,
+    fullLabel: `${SHORT_MONTHS[month]} ${year}`,
+    sortScore: year * 100 + month,
+  };
+}
+
+function normalizeYear(rawYear) {
+  const y = Number(rawYear);
+  if (!Number.isFinite(y)) return NaN;
+  return rawYear.length === 2 ? 2000 + y : y;
+}
+
+function parseMonthCandidate(raw) {
+  if (raw === null || raw === undefined || raw === "") return null;
+
+  if (typeof raw === "object") {
+    if (typeof raw.toMillis === "function") {
+      const ms = raw.toMillis();
+      if (Number.isFinite(ms) && ms > 0) {
+        const d = new Date(ms);
+        return formatMonthDescriptor(d.getFullYear(), d.getMonth() + 1);
+      }
     }
+    if (Number.isFinite(Number(raw.seconds)) && Number(raw.seconds) > 0) {
+      const d = new Date(Number(raw.seconds) * 1000);
+      return formatMonthDescriptor(d.getFullYear(), d.getMonth() + 1);
+    }
+    return null;
   }
 
-  const labelRaw = String(bill?.billingMonth || "").trim();
-  const wordMatch = labelRaw.match(/^([A-Za-z]+)\s+(\d{4})$/);
-  if (wordMatch) {
-    const m = MONTH_NAME_MAP[wordMatch[1].toLowerCase()];
-    const y = Number(wordMatch[2]);
-    if (m && y >= 1970 && y <= 2200) {
-      return {
-        monthKey: `${y}-${String(m).padStart(2, "0")}`,
-        label: `${SHORT_MONTHS[m]} '${String(y).slice(-2)}`,
-        fullLabel: `${SHORT_MONTHS[m]} ${y}`,
-        sortScore: y * 100 + m,
-      };
+  if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) {
+    const d = new Date(raw);
+    if (!Number.isNaN(d.getTime())) {
+      return formatMonthDescriptor(d.getFullYear(), d.getMonth() + 1);
     }
+    return null;
   }
 
-  const ymdMatch = labelRaw.match(/^(\d{4})[-/](\d{1,2})$/);
-  if (ymdMatch) {
-    const y = Number(ymdMatch[1]);
-    const m = Number(ymdMatch[2]);
-    if (m >= 1 && m <= 12) {
-      return {
-        monthKey: `${y}-${String(m).padStart(2, "0")}`,
-        label: `${SHORT_MONTHS[m]} '${String(y).slice(-2)}`,
-        fullLabel: `${SHORT_MONTHS[m]} ${y}`,
-        sortScore: y * 100 + m,
-      };
-    }
+  const str = String(raw).trim();
+  if (!str) return null;
+
+  // 1. YYYY-MM or YYYY/MM
+  const ym = str.match(/^(\d{4})[-/](\d{1,2})$/);
+  if (ym) {
+    const desc = formatMonthDescriptor(Number(ym[1]), Number(ym[2]));
+    if (desc) return desc;
   }
 
-  const parsed = Date.parse(`01 ${labelRaw}`);
+  // 2. YYYY-MM-DD (ISO date or timestamp)
+  const ymd = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/);
+  if (ymd) {
+    const desc = formatMonthDescriptor(Number(ymd[1]), Number(ymd[2]));
+    if (desc) return desc;
+  }
+
+  // 3. DD-MM-YYYY or DD/MM/YYYY
+  const dmy = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})(?:[T\s].*)?$/);
+  if (dmy) {
+    const first = Number(dmy[1]);
+    const second = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const month = second >= 1 && second <= 12 ? second : first;
+    const desc = formatMonthDescriptor(year, month);
+    if (desc) return desc;
+  }
+
+  // 4. MM-YYYY or MM/YYYY
+  const my = str.match(/^(\d{1,2})[-/](\d{4})$/);
+  if (my) {
+    const desc = formatMonthDescriptor(Number(my[2]), Number(my[1]));
+    if (desc) return desc;
+  }
+
+  // 5. "Month YYYY", "Mon-YYYY", "Mon, YYYY", "Mon '26"
+  const wordYear = str.match(/^([A-Za-z]+)[\s,/-]+'?(\d{2}|\d{4})$/);
+  if (wordYear) {
+    const m = MONTH_NAME_MAP[wordYear[1].toLowerCase()];
+    const y = normalizeYear(wordYear[2]);
+    const desc = formatMonthDescriptor(y, m);
+    if (desc) return desc;
+  }
+
+  // 6. "DD Mon YYYY" or "DD-Mon-YYYY"
+  const dayWordYear = str.match(/^(\d{1,2})[\s/-]+([A-Za-z]+)[\s,/-]+'?(\d{2}|\d{4})(?:\s.*)?$/);
+  if (dayWordYear) {
+    const m = MONTH_NAME_MAP[dayWordYear[2].toLowerCase()];
+    const y = normalizeYear(dayWordYear[3]);
+    const desc = formatMonthDescriptor(y, m);
+    if (desc) return desc;
+  }
+
+  // 7. Generic Date.parse fallback
+  const parsed = Date.parse(str);
   if (!Number.isNaN(parsed)) {
     const d = new Date(parsed);
-    const y = d.getFullYear();
-    const m = d.getMonth() + 1;
-    return {
-      monthKey: `${y}-${String(m).padStart(2, "0")}`,
-      label: `${SHORT_MONTHS[m]} '${String(y).slice(-2)}`,
-      fullLabel: `${SHORT_MONTHS[m]} ${y}`,
-      sortScore: y * 100 + m,
-    };
+    const desc = formatMonthDescriptor(d.getFullYear(), d.getMonth() + 1);
+    if (desc) return desc;
   }
 
-  const fallbackTs = toFiniteNumber(bill?.createdAtMs, 0);
-  if (fallbackTs > 0) {
-    const d = new Date(fallbackTs);
-    if (!Number.isNaN(d.getTime())) {
-      const y = d.getFullYear();
-      const m = d.getMonth() + 1;
-      return {
-        monthKey: `${y}-${String(m).padStart(2, "0")}`,
-        label: `${SHORT_MONTHS[m]} '${String(y).slice(-2)}`,
-        fullLabel: `${SHORT_MONTHS[m]} ${y}`,
-        sortScore: y * 100 + m,
-      };
-    }
+  return null;
+}
+
+export function parseBillMonthInfo(bill, indexFallback = 0) {
+  const candidates = [
+    bill?.billingMonthKey,
+    bill?.monthKey,
+    bill?.billingMonth,
+    bill?.month,
+    bill?.monthLabel,
+    bill?.billingPeriod,
+    bill?.billingDate,
+    bill?.issuedDate,
+    bill?.dueDate,
+    bill?.createdAtMs,
+    bill?.createdAt,
+  ];
+
+  for (const candidate of candidates) {
+    const parsed = parseMonthCandidate(candidate);
+    if (parsed) return parsed;
   }
 
-  const idFallback = String(bill?.id || "unknown").trim();
+  const labelRaw = String(
+    bill?.billingMonth || bill?.monthLabel || bill?.month || ""
+  ).trim();
+  const idFallback = String(bill?.id || `row-${indexFallback}`).trim();
   return {
     monthKey: `id-${idFallback}`,
     label: labelRaw || "Cycle",
@@ -130,44 +200,131 @@ export function parseBillMonthInfo(bill) {
   };
 }
 
-function extractUtilityMetrics(utilityObj) {
-  const u = utilityObj && typeof utilityObj === "object" ? utilityObj : {};
-  const prevReading = round2(toFiniteNumber(u.prevReading, 0));
-  const currentReading = round2(toFiniteNumber(u.currentReading, 0));
-  const explicitUnits = u.units !== undefined && u.units !== null && u.units !== ""
-    ? toFiniteNumber(u.units, NaN)
-    : NaN;
+function firstDefinedValue(...values) {
+  for (const v of values) {
+    if (v !== undefined && v !== null && v !== "") return v;
+  }
+  return undefined;
+}
 
-  let units = 0;
-  if (Number.isFinite(explicitUnits) && explicitUnits >= 0) {
-    units = round2(explicitUnits);
-  } else if (currentReading > prevReading) {
-    units = round2(currentReading - prevReading);
+function extractUtilityMetrics(bill, nestedKeys, flatPrefixes) {
+  let u = {};
+  for (const key of nestedKeys) {
+    const candidate = bill?.[key];
+    if (candidate && typeof candidate === "object") {
+      u = candidate;
+      break;
+    }
   }
 
-  const charge = round2(Math.max(0, toFiniteNumber(u.charge, 0)));
-  const ratePerUnit = round2(Math.max(0, toFiniteNumber(u.ratePerUnit, 0)));
+  const getFlat = (suffixes) => {
+    for (const prefix of flatPrefixes) {
+      for (const suffix of suffixes) {
+        const val = bill?.[`${prefix}${suffix}`];
+        if (val !== undefined && val !== null && val !== "") return val;
+      }
+    }
+    return undefined;
+  };
+
+  const prevRaw = firstDefinedValue(
+    u.prevReading,
+    u.previousReading,
+    u.prev,
+    u.startReading,
+    getFlat(["PrevReading", "PreviousReading", "Prev"])
+  );
+  const currRaw = firstDefinedValue(
+    u.currentReading,
+    u.currReading,
+    u.current,
+    u.curr,
+    u.endReading,
+    getFlat(["CurrentReading", "CurrReading", "Curr", "Reading"])
+  );
+  const unitsRaw = firstDefinedValue(
+    u.units,
+    u.consumedUnits,
+    u.consumed,
+    u.usage,
+    getFlat(["Units", "ConsumedUnits", "Consumed"])
+  );
+  const chargeRaw = firstDefinedValue(
+    u.charge,
+    u.amount,
+    u.total,
+    u.cost,
+    getFlat(["Charge", "Amount", "Cost"])
+  );
+  const rateRaw = firstDefinedValue(
+    u.ratePerUnit,
+    u.rate,
+    getFlat(["RatePerUnit", "Rate"])
+  );
+
+  const prevReading = round2(toFiniteNumber(prevRaw, 0));
+  const currentReading = round2(toFiniteNumber(currRaw, 0));
+  const explicitUnits = toFiniteNumber(unitsRaw, NaN);
+  const readingDiff =
+    currentReading > prevReading ? round2(currentReading - prevReading) : 0;
+
+  let units = 0;
+  if (Number.isFinite(explicitUnits) && explicitUnits > 0) {
+    units = round2(explicitUnits);
+  } else if (readingDiff > 0) {
+    units = readingDiff;
+  } else if (Number.isFinite(explicitUnits) && explicitUnits >= 0) {
+    units = round2(explicitUnits);
+  }
+
+  const charge = round2(Math.max(0, toFiniteNumber(chargeRaw, 0)));
+  const ratePerUnit = round2(Math.max(0, toFiniteNumber(rateRaw, 0)));
 
   return { units, charge, prevReading, currentReading, ratePerUnit };
+}
+
+function resolveBillCreatedMs(bill) {
+  const ms = toFiniteNumber(bill?.createdAtMs, NaN);
+  if (Number.isFinite(ms) && ms > 0) return ms;
+  if (bill?.createdAt && typeof bill.createdAt === "object") {
+    if (typeof bill.createdAt.toMillis === "function") {
+      const t = bill.createdAt.toMillis();
+      if (Number.isFinite(t)) return t;
+    }
+    if (Number.isFinite(Number(bill.createdAt.seconds))) {
+      return Number(bill.createdAt.seconds) * 1000;
+    }
+  }
+  const parsed = Date.parse(String(bill?.createdAt || ""));
+  return Number.isNaN(parsed) ? 0 : parsed;
 }
 
 export function buildMeterConsumptionSeries(bills = [], range = "6") {
   const list = Array.isArray(bills) ? bills : [];
   const byMonth = new Map();
 
-  for (const bill of list) {
+  for (let i = 0; i < list.length; i++) {
+    const bill = list[i];
     if (!bill || typeof bill !== "object") continue;
-    const info = parseBillMonthInfo(bill);
-    const createdAtMs = toFiniteNumber(bill.createdAtMs, 0);
+    const info = parseBillMonthInfo(bill, i);
+    const createdAtMs = resolveBillCreatedMs(bill);
 
     const existing = byMonth.get(info.monthKey);
     if (existing && existing._createdAtMs > createdAtMs) {
       continue;
     }
 
-    const electricity = extractUtilityMetrics(bill.electricity);
-    const pngGas = extractUtilityMetrics(bill.pngGas);
-    const water = extractUtilityMetrics(bill.water);
+    const electricity = extractUtilityMetrics(
+      bill,
+      ["electricity"],
+      ["electricity", "elec"]
+    );
+    const pngGas = extractUtilityMetrics(
+      bill,
+      ["pngGas", "png", "gas"],
+      ["pngGas", "png", "gas"]
+    );
+    const water = extractUtilityMetrics(bill, ["water"], ["water"]);
 
     byMonth.set(info.monthKey, {
       monthKey: info.monthKey,
@@ -255,6 +412,7 @@ export function summarizeMeterTrends(series = []) {
       key: def.key,
       label: def.label,
       hasData,
+      isFixedChargeOnly: totalCost > 0 && totalUnits === 0,
       months: pts.length,
       latestUnits,
       prevUnits,
