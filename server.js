@@ -57,6 +57,8 @@ async function sendFile(res, filePath, isHead) {
     "Content-Type": contentType,
     "Content-Length": data.length,
     "Cache-Control": "no-cache",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
   };
   if (baseName === "service-worker.js") {
     headers["Service-Worker-Allowed"] = "/";

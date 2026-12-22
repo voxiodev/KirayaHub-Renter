@@ -939,6 +939,7 @@ export function bindEvents() {
   document.querySelectorAll("[data-ph-filter-status]").forEach((btn) =>
     onEl(btn, "click", () => {
       state.paymentHistoryFilters.status = btn.dataset.phFilterStatus || "all";
+      state.paymentHistoryPage = 1;
       render({ historyMode: "skip" });
     })
   );
@@ -947,6 +948,7 @@ export function bindEvents() {
     onEl(phSearch, "input", () => {
       const pos = phSearch.selectionStart ?? phSearch.value.length;
       state.paymentHistoryFilters.search = phSearch.value;
+      state.paymentHistoryPage = 1;
       render({ historyMode: "skip" });
       const nextEl = document.getElementById("ph-search");
       if (nextEl && document.activeElement !== nextEl) {
@@ -961,6 +963,7 @@ export function bindEvents() {
   if (phKind) {
     onEl(phKind, "change", () => {
       state.paymentHistoryFilters.kind = phKind.value || "all";
+      state.paymentHistoryPage = 1;
       render({ historyMode: "skip" });
     });
   }
@@ -968,13 +971,25 @@ export function bindEvents() {
   if (phMode) {
     onEl(phMode, "change", () => {
       state.paymentHistoryFilters.mode = phMode.value || "all";
+      state.paymentHistoryPage = 1;
       render({ historyMode: "skip" });
     });
   }
   document.querySelectorAll("[data-ph-clear-filters]").forEach((btn) =>
     onEl(btn, "click", () => {
       state.paymentHistoryFilters = { status: "all", kind: "all", mode: "all", search: "" };
+      state.paymentHistoryPage = 1;
       render({ historyMode: "skip" });
+    })
+  );
+  document.querySelectorAll("[data-ph-page]").forEach((btn) =>
+    onEl(btn, "click", () => {
+      if (btn.disabled) return;
+      const targetPage = Math.max(1, Number(btn.dataset.phPage) || 1);
+      if (state.paymentHistoryPage !== targetPage) {
+        state.paymentHistoryPage = targetPage;
+        render({ historyMode: "skip" });
+      }
     })
   );
 

@@ -22,6 +22,15 @@ test("detects standalone mode via matchMedia, iOS navigator.standalone, and andr
 
   assert.equal(
     isStandaloneDisplayMode({
+      matchMedia: (q) => ({ matches: q === "(display-mode: fullscreen)" }),
+      navigator: {},
+      document: { referrer: "" },
+    }),
+    true
+  );
+
+  assert.equal(
+    isStandaloneDisplayMode({
       matchMedia: () => ({ matches: false }),
       navigator: { standalone: true },
       document: { referrer: "" },

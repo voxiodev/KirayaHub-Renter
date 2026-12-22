@@ -55,6 +55,17 @@ export function applyTheme(mode) {
   document.documentElement.dataset.theme = effective;
   document.documentElement.dataset.themeMode = valid;
   try {
+    const themeColor = effective === "dark" ? "#0B1120" : "#0F4C4C";
+    let themeMeta = document.getElementById("kh-theme-color");
+    if (!themeMeta) {
+      themeMeta = document.createElement("meta");
+      themeMeta.setAttribute("name", "theme-color");
+      themeMeta.id = "kh-theme-color";
+      document.head.appendChild(themeMeta);
+    }
+    themeMeta.setAttribute("content", themeColor);
+  } catch (_) {}
+  try {
     localStorage.setItem(STORAGE_KEYS.THEME, valid);
   } catch (_) {}
 }
@@ -594,6 +605,7 @@ export const state = {
   },
   downloadedReceipts: loadDownloadedReceipts(initialSession),
   paymentHistoryView: "transactions",
+  paymentHistoryPage: 1,
   paymentHistoryFilters: {
     status: "all",
     kind: "all",

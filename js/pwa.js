@@ -81,6 +81,14 @@ if (typeof window !== "undefined") {
   window.addEventListener("appinstalled", handleInstalled);
 
   try {
+    const syncStandaloneAttr = () => {
+      try {
+        document.documentElement.dataset.standalone = isStandaloneDisplayMode()
+          ? "true"
+          : "false";
+      } catch (_) {}
+    };
+    syncStandaloneAttr();
     const standaloneMedia = window.matchMedia("(display-mode: standalone)");
     const handleDisplayModeChange = (ev) => {
       if (ev.matches || isStandaloneDisplayMode()) {
@@ -88,6 +96,7 @@ if (typeof window !== "undefined") {
         pwaState.isInstalled = true;
         pwaState.deferredPrompt = null;
         pwaState.iosGuideOpen = false;
+        syncStandaloneAttr();
         notifyPwaUpdate();
       }
     };
@@ -256,7 +265,7 @@ export function injectDynamicManifestAndIcons() {
   if (typeof document === "undefined" || typeof window === "undefined") return;
 
   try {
-    // Keep <link rel="manifest" href="./manifest.json?v=3"> pointing to the real
+    // Keep <link rel="manifest" href="./manifest.json"> pointing to the real
     // HTTP/HTTPS manifest.json & static ./icons/*.png?v=3 files required by Chrome/Android
     // WebAPK standalone installation (Chrome rejects blob: manifest URLs for installation).
     let manifestLink =
@@ -266,12 +275,28 @@ export function injectDynamicManifestAndIcons() {
       manifestLink = document.createElement("link");
       manifestLink.rel = "manifest";
       manifestLink.id = "kh-pwa-manifest";
-      manifestLink.href = "./manifest.json?v=3";
+      manifestLink.href = "./manifest.json";
       document.head.appendChild(manifestLink);
     } else if (!String(manifestLink.getAttribute("href") || "").includes("manifest.json")) {
-      manifestLink.href = "./manifest.json?v=3";
+      manifestLink.href = "./manifest.json";
     }
   } catch (_) {}
+}
+
+function initOfflineIndicator() {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  const syncOfflineBanner = () => {
+    const banner = document.getElementById("kh-offline-banner");
+    if (!banner) return;
+    if (navigator.onLine === false) {
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  };
+  syncOfflineBanner();
+  window.addEventListener("online", syncOfflineBanner);
+  window.addEventListener("offline", syncOfflineBanner);
 }
 
 /* ======================================================================
@@ -339,8 +364,14 @@ export function initPwa({ onUpdate } = {}) {
   if (pwaState.isStandalone) {
     pwaState.isInstalled = true;
   }
+  try {
+    document.documentElement.dataset.standalone = pwaState.isStandalone
+      ? "true"
+      : "false";
+  } catch (_) {}
 
   injectDynamicManifestAndIcons();
+  initOfflineIndicator();
   void registerPwaServiceWorker();
 }
 
@@ -446,7 +477,7 @@ export async function triggerPwaInstall() {
 
   // Fallback when browser hasn't provided beforeinstallprompt (guide users to full WebAPK install, not shortcut)
   showToast(
-    "Open Chrome menu (⋮) and tap 'Install app' (not shortcut) for full-screen view with no URL bar.",
+    "Remove any old home-screen shortcut, open Chrome menu (⋮), and tap 'Install app' for full-screen view with no URL bar.",
     "info",
     { title: "Install KirayaHub App" }
   );

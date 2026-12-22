@@ -2,8 +2,10 @@ import { state } from "./state-router.js";
 import { esc, formatINR } from "./utils.js";
 import { normalizeDriveUrl } from "./api-drive.js";
 import {
+  PAYMENT_HISTORY_PAGE_SIZE,
   buildPaymentHistoryLedger,
   filterPaymentHistory,
+  paginatePaymentHistory,
 } from "./payment-history-helpers.js";
 
 function statusToneClass(status) {
@@ -32,6 +34,11 @@ export function renderPaymentHistoryTab(session) {
     flat: state.flat,
   });
   const filteredEntries = filterPaymentHistory(allEntries, filters);
+  const pagination = paginatePaymentHistory(
+    filteredEntries,
+    state.paymentHistoryPage || 1,
+    PAYMENT_HISTORY_PAGE_SIZE
+  );
 
   const uniqueModes = [
     ...new Set(
@@ -186,7 +193,7 @@ export function renderPaymentHistoryTab(session) {
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100 text-sm">
-                          ${filteredEntries
+                          ${pagination.items
                             .map(
                               (item) => `
                             <tr class="hover:bg-slate-50/80 transition">
@@ -246,6 +253,44 @@ export function renderPaymentHistoryTab(session) {
                         </tbody>
                       </table>
                     </div>
+                    ${
+                      pagination.showPagination
+                        ? `
+                      <div class="px-5 sm:px-6 py-3 border-t border-slate-100 bg-[#FAFBFD] flex items-center justify-between gap-3" data-testid="ph-pagination">
+                        <p class="text-xs text-slate-600 tabular-nums">
+                          Showing <span class="font-semibold text-slate-900">${pagination.startNumber}&ndash;${pagination.endNumber}</span> of <span class="font-semibold text-slate-900">${pagination.totalItems}</span>
+                        </p>
+                        <div class="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            data-ph-page="${pagination.currentPage - 1}"
+                            ${pagination.hasPrev ? "" : "disabled"}
+                            aria-label="Previous page"
+                            title="Previous"
+                            class="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center transition ${
+                              pagination.hasPrev ? "cursor-pointer" : "opacity-40 cursor-not-allowed"
+                            }"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                          </button>
+                          <span class="font-mono text-xs font-semibold text-slate-700 px-1.5 tabular-nums" data-testid="ph-page-indicator">${pagination.currentPage} / ${pagination.totalPages}</span>
+                          <button
+                            type="button"
+                            data-ph-page="${pagination.currentPage + 1}"
+                            ${pagination.hasNext ? "" : "disabled"}
+                            aria-label="Next page"
+                            title="Next"
+                            class="h-9 w-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 inline-flex items-center justify-center transition ${
+                              pagination.hasNext ? "cursor-pointer" : "opacity-40 cursor-not-allowed"
+                            }"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                          </button>
+                        </div>
+                      </div>
+                    `
+                        : ""
+                    }
                   `
               }
       </div>

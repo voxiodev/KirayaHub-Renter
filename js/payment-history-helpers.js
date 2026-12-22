@@ -471,6 +471,36 @@ export function filterPaymentHistory(
   });
 }
 
+export const PAYMENT_HISTORY_PAGE_SIZE = 12;
+
+export function paginatePaymentHistory(
+  entries = [],
+  page = 1,
+  pageSize = PAYMENT_HISTORY_PAGE_SIZE
+) {
+  const list = Array.isArray(entries) ? entries : [];
+  const totalItems = list.length;
+  const size = Math.max(1, Math.floor(Number(pageSize) || PAYMENT_HISTORY_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalItems / size));
+  const rawPage = Math.floor(Number(page) || 1);
+  const currentPage = Math.min(Math.max(1, rawPage), totalPages);
+  const startIdx = (currentPage - 1) * size;
+  const endIdx = Math.min(startIdx + size, totalItems);
+
+  return {
+    items: list.slice(startIdx, endIdx),
+    currentPage,
+    totalPages,
+    totalItems,
+    pageSize: size,
+    startNumber: totalItems === 0 ? 0 : startIdx + 1,
+    endNumber: endIdx,
+    hasPrev: currentPage > 1,
+    hasNext: currentPage < totalPages,
+    showPagination: totalItems > size,
+  };
+}
+
 export function recordDownloadedReceiptEntry(
   existingList = [],
   {

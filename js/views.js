@@ -474,8 +474,8 @@ export function renderActiveTab() {
       <div class="space-y-6">
         <!-- MOBILE HOME HERO (Curved #0F4C4C header + Payment Rose Card + Overlapping Billing Card) -->
         <div class="lg:hidden -mx-4 -mt-5">
-          <div class="kh-hero-teal text-white px-4 pt-4 pb-20 rounded-b-[28px] shadow-md">
-            <div class="flex items-center justify-between gap-2">
+          <div class="kh-hero-teal kh-safe-hero-top text-white px-4 pb-20 rounded-b-[28px] shadow-md">
+            <div class="kh-mobile-hero-chrome flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
                 <button type="button" data-action="toggle-mobile-menu" aria-label="Open menu" class="h-10 w-10 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0 cursor-pointer">
                   <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
@@ -528,6 +528,10 @@ export function renderActiveTab() {
                     <p class="text-xs font-medium text-teal-100/80">Welcome back</p>
                     <div class="mt-0.5 flex items-center gap-2">
                       <h2 class="font-display text-2xl font-bold">${esc(renterName)}</h2>
+                      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" fill="#1D9BF0"/>
+                        <path d="M16.3 9.61 11.42 14.81a1 1 0 0 1-1.45.02L7.69 12.55a1 1 0 1 1 1.42-1.42l1.55 1.56 4.18-4.45a1 1 0 1 1 1.46 1.37Z" fill="#FFFFFF"/>
+                      </svg>
                     </div>
                   </div>
                   <div class="flex items-center gap-2.5 shrink-0">
@@ -2408,7 +2412,7 @@ export function renderPortal() {
     const active = item.type === "tab" && isTabActive(item.id);
     const attr = item.type === "tab" ? `data-tab="${item.id}"` : `data-action="${item.action}"`;
     return `
-      <button type="button" ${attr} class="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${active ? "bg-white text-[#0F4C4C] font-semibold shadow-xs" : "text-teal-50/85 hover:bg-white/10 hover:text-white"}">
+      <button type="button" ${attr} class="kh-nav-item w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium cursor-pointer ${active ? "bg-white text-[#0F4C4C] font-semibold shadow-xs" : "text-teal-50/85 hover:bg-white/10 active:bg-white/15 hover:text-white"}">
         <span class="flex items-center gap-3 min-w-0">
           ${item.icon}
           <span class="truncate">${esc(item.label)}</span>
@@ -2419,7 +2423,7 @@ export function renderPortal() {
   };
 
   return `
-    <div data-morph-key="portal-shell" class="relative min-h-screen flex bg-[#F3F6F8]">
+    <div data-morph-key="portal-shell" class="relative min-h-screen min-h-[100dvh] flex bg-[#F3F6F8]">
       <!-- DESKTOP FIXED LEFT SIDEBAR (#0F4C4C) -->
       <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 kh-sidebar text-white z-30 shadow-xl">
         <div class="h-16 px-5 border-b border-white/10 flex items-center gap-3">
@@ -2526,7 +2530,7 @@ export function renderPortal() {
             : ""
         }
 
-        <main class="flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-28 lg:pb-12 max-w-6xl w-full mx-auto">
+        <main class="kh-safe-main flex-1 px-4 sm:px-6 lg:px-8 pt-5 pb-28 lg:pb-12 max-w-6xl w-full mx-auto">
           ${renderActiveTab()}
         </main>
 
@@ -2562,14 +2566,14 @@ export function renderPortal() {
       ${
         state.mobileMenuOpen
           ? `
-        <div data-morph-key="mobile-menu-drawer" class="fixed inset-0 z-50 lg:hidden bg-slate-950/50 flex" data-action="close-mobile-menu">
-          <div class="w-72 kh-sidebar text-white h-full p-4 flex flex-col justify-between shadow-2xl" onclick="event.stopPropagation()"><div class="space-y-4 overflow-y-auto">
+        <div data-morph-key="mobile-menu-drawer" class="fixed inset-0 z-50 lg:hidden bg-slate-950/50 backdrop-blur-[2px] flex" data-action="close-mobile-menu">
+          <div class="w-72 max-w-[85vw] kh-sidebar kh-safe-drawer text-white h-full flex flex-col justify-between shadow-2xl" onclick="event.stopPropagation()"><div class="space-y-4 overflow-y-auto">
               <div class="flex items-center justify-between pb-3 border-b border-white/10">
                 <div class="flex items-center gap-2.5">
                   ${brandIconHtml("sm")}
                   <div><p class="font-display font-bold text-base">KirayaHub</p><p class="text-[10px] text-teal-100/80">${esc(propName)} &middot; ${esc(flatName)}</p></div>
                 </div>
-                <button type="button" data-action="close-mobile-menu" class="h-8 w-8 rounded-lg bg-white/10 text-white flex items-center justify-center text-xs cursor-pointer">✕</button>
+                <button type="button" data-action="close-mobile-menu" aria-label="Close menu" class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xs cursor-pointer">✕</button>
               </div>
               <nav class="space-y-1">
                 ${sidebarNav.map(renderNavItem).join("")}

@@ -11,6 +11,8 @@ import {
   buildPaymentHistoryCsv,
   buildDownloadableReceiptHtml,
   resolveBillPaymentDateLabel,
+  PAYMENT_HISTORY_PAGE_SIZE,
+  paginatePaymentHistory,
 } from "./payment-history-helpers.js";
 
 const sampleBills = [
@@ -229,4 +231,62 @@ test("resolveBillPaymentDateLabel resolves bill paymentDate, installment date, a
   );
   assert.equal(resolveBillPaymentDateLabel({ id: "NO-DATE" }, sampleUtrs), "");
 });
+
+test("paginatePaymentHistory shows 12 items per page and enables pagination starting at 13", () => {
+  assert.equal(PAYMENT_HISTORY_PAGE_SIZE, 12);
+
+  const empty = paginatePaymentHistory([], 1);
+  assert.equal(empty.items.length, 0);
+  assert.equal(empty.currentPage, 1);
+  assert.equal(empty.totalPages, 1);
+  assert.equal(empty.startNumber, 0);
+  assert.equal(empty.endNumber, 0);
+  assert.equal(empty.showPagination, false);
+  assert.equal(empty.hasPrev, false);
+  assert.equal(empty.hasNext, false);
+
+  const twelve = Array.from({ length: 12 }, (_, i) => ({ id: i + 1 }));
+  const p12 = paginatePaymentHistory(twelve, 1);
+  assert.equal(p12.items.length, 12);
+  assert.equal(p12.totalPages, 1);
+  assert.equal(p12.startNumber, 1);
+  assert.equal(p12.endNumber, 12);
+  assert.equal(p12.showPagination, false);
+  assert.equal(p12.hasPrev, false);
+  assert.equal(p12.hasNext, false);
+
+  const thirteen = Array.from({ length: 13 }, (_, i) => ({ id: i + 1 }));
+  const p13a = paginatePaymentHistory(thirteen, 1);
+  assert.equal(p13a.items.length, 12);
+  assert.equal(p13a.items[0].id, 1);
+  assert.equal(p13a.items[11].id, 12);
+  assert.equal(p13a.totalPages, 2);
+  assert.equal(p13a.startNumber, 1);
+  assert.equal(p13a.endNumber, 12);
+  assert.equal(p13a.showPagination, true);
+  assert.equal(p13a.hasPrev, false);
+  assert.equal(p13a.hasNext, true);
+
+  const p13b = paginatePaymentHistory(thirteen, 2);
+  assert.equal(p13b.items.length, 1);
+  assert.equal(p13b.items[0].id, 13);
+  assert.equal(p13b.currentPage, 2);
+  assert.equal(p13b.startNumber, 13);
+  assert.equal(p13b.endNumber, 13);
+  assert.equal(p13b.showPagination, true);
+  assert.equal(p13b.hasPrev, true);
+  assert.equal(p13b.hasNext, false);
+
+  const clampedLow = paginatePaymentHistory(thirteen, 0);
+  assert.equal(clampedLow.currentPage, 1);
+  const clampedHigh = paginatePaymentHistory(thirteen, 99);
+  assert.equal(clampedHigh.currentPage, 2);
+
+  const twentyFive = Array.from({ length: 25 }, (_, i) => ({ id: i + 1 }));
+  const p25 = paginatePaymentHistory(twentyFive, 3);
+  assert.equal(p25.totalPages, 3);
+  assert.equal(p25.items.length, 1);
+  assert.equal(p25.items[0].id, 25);
+});
+
 

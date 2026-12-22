@@ -10,7 +10,12 @@ export function isStandaloneDisplayMode(env = {}) {
   const doc = env.document !== undefined ? env.document : globalThis.document;
 
   try {
-    if (matchMediaFn && matchMediaFn("(display-mode: standalone)")?.matches) {
+    if (
+      matchMediaFn &&
+      (matchMediaFn("(display-mode: standalone)")?.matches ||
+        matchMediaFn("(display-mode: fullscreen)")?.matches ||
+        matchMediaFn("(display-mode: window-controls-overlay)")?.matches)
+    ) {
       return true;
     }
   } catch (_) {}
